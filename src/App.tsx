@@ -28,7 +28,15 @@ const navItems: { id: Page; label: string; icon: typeof Heart }[] = [
   { id: "setup", label: "Find people", icon: Search },
   { id: "chat", label: "Messages", icon: MessageCircle },
   { id: "friends", label: "Friends", icon: Users },
-  { id: "profile", label: "My profile", icon: UserRound }
+  { id: "profile", label: "My profile", icon: UserRound },
+  { id: "matching", label: "Matching", icon: Search },
+  { id: "verification", label: "Verification", icon: BadgeCheck },
+  { id: "requests", label: "Requests", icon: Bell },
+  { id: "missions", label: "Missions", icon: Zap },
+  { id: "gifts", label: "Gifts", icon: Gift },
+  { id: "languages", label: "Languages", icon: Languages },
+  { id: "memories", label: "Memories", icon: Heart },
+  { id: "settings", label: "Settings", icon: Settings }
 ];
 
 function App() {
