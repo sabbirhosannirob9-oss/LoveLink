@@ -3,7 +3,7 @@ import CallPanel from "./CallPanel";
 import { TRANSLATION_LANGUAGES, translateText } from "../lib/translation";
 import { ArrowLeft, Ban, Check, ChevronDown, CircleHelp, Flag, Gift, Heart, Image as ImageIcon, Languages, LockKeyhole, Mic, MoreHorizontal, Phone, Reply, Send, ShieldAlert, Smile, Sparkles, Star, ThumbsUp, Video, Volume2, X } from "lucide-react";
 
-type ChatMessage = { id:number; text:string; mine:boolean; time:string; reply?:string; reaction?:string; image?:boolean; translatedText?:string };
+type ChatMessage = { id:number; text:string; mine:boolean; time:string; reply?:string; reaction?:string; image?:boolean; translatedText?:string; translatedLanguage?:string };
 const quickReplies = ["Hey! How's your day?","That's interesting!","Tell me more","Nice to meet you."];
 const stickerNames = ["hello","heart","thanks","wow","cute","love"];
 
@@ -38,15 +38,15 @@ export default function ChatPage({ onSafety }: { onSafety: () => void }) {
   useEffect(()=>{ if(listRef.current) listRef.current.scrollTop=listRef.current.scrollHeight; },[messages,typing]);
   useEffect(() => {
     if (translationLanguage === "off") {
-      setMessages(current => current.some(m => m.translatedText) ? current.map(m => ({ ...m, translatedText: undefined })) : current);
+      setMessages(current => current.some(m => m.translatedText) ? current.map(m => ({ ...m, translatedText: undefined, translatedLanguage: undefined })) : current);
       return;
     }
     const controller = new AbortController();
-    const pending = messages.filter(message => !message.mine && !message.image && message.text.trim() && !message.translatedText);
+    const pending = messages.filter(message => !message.mine && !message.image && message.text.trim() && (!message.translatedText || message.translatedLanguage !== translationLanguage));
     for (const message of pending) {
       void translateText(message.text, translationLanguage, controller.signal)
         .then(translatedText => {
-          if (!controller.signal.aborted) setMessages(current => current.map(item => item.id === message.id ? { ...item, translatedText } : item));
+          if (!controller.signal.aborted) setMessages(current => current.map(item => item.id === message.id ? { ...item, translatedText, translatedLanguage: translationLanguage } : item));
         })
         .catch(error => {
           if (!controller.signal.aborted) setToast(error instanceof Error ? error.message : "Translation failed. Try again.");
