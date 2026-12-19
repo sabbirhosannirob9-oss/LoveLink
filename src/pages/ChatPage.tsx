@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Ban, Check, ChevronDown, CircleHelp, Flag, Gift, Heart, Image as ImageIcon, Languages, LockKeyhole, Mic, MoreHorizontal, Phone, Reply, Send, ShieldAlert, Smile, Sparkles, Star, ThumbsUp, Video, Volume2, X } from "lucide-react";
 
-type ChatMessage = { id:number; text:string; mine:boolean; time:string; reply?:string; reaction?:string; image?:boolean };
+type ChatMessage = { id:number; text:string; mine:boolean; time:string; reply?:string; reaction?:string; image?:boolean; translatedText?:string };
 const quickReplies = ["Hey! How's your day?","That's interesting!","Tell me more","Nice to meet you."];
 const stickerNames = ["hello","heart","thanks","wow","cute","love"];
 
@@ -19,7 +19,8 @@ export default function ChatPage({ onSafety }: { onSafety: () => void }) {
   const [showMore,setShowMore] = useState(false);
   const [showTheme,setShowTheme] = useState(false);
   const [chatTheme,setChatTheme] = useState("violet");
-  const [translated,setTranslated] = useState<number[]>([]);
+  const [translationLanguage,setTranslationLanguage] = useState(() => localStorage.getItem("lovelink-translation-language") || "off");
+  const [showTranslationSettings,setShowTranslationSettings] = useState(false);
   const [typing,setTyping] = useState(false);
   const [muted,setMuted] = useState(false);
   const [blocked,setBlocked] = useState(false);
@@ -49,7 +50,8 @@ export default function ChatPage({ onSafety }: { onSafety: () => void }) {
       <div className="chat-head-actions"><button className="chat-tool" onClick={()=>setToast("Voice calling requires the WebRTC service.")} aria-label="Voice call"><Phone size={18}/></button><button className="chat-tool" onClick={()=>setToast("Video calling requires the WebRTC service.")} aria-label="Video call"><Video size={18}/></button><button className="chat-tool" onClick={()=>setShowMore(v=>!v)} aria-label="More options"><MoreHorizontal size={19}/></button></div>
     </header>
     <div className="chat-private-strip"><LockKeyhole size={13}/> Stranger chat · Temporary session · {elapsedLabel} elapsed <button onClick={onSafety}>Safety</button></div>
-    <div className="chat-toolbar"><button onClick={()=>setShowTheme(v=>!v)}><Sparkles size={15}/> Theme</button><button onClick={()=>setToast("Translation provider is not connected yet.")}><Languages size={15}/> Translate</button><button onClick={()=>setMuted(v=>!v)}><Volume2 size={15}/>{muted?"Unmute":"Sound"}</button><button onClick={()=>setShowMore(v=>!v)}><ShieldAlert size={15}/> Safety</button></div>
+    <div className="chat-toolbar"><button onClick={()=>setShowTheme(v=>!v)}><Sparkles size={15}/> Theme</button><button className={translationLanguage!=="off"?"chat-translation-active":""} onClick={()=>setShowTranslationSettings(v=>!v)}><Languages size={15}/> {translationLanguage==="off"?"Translate: Off":"Translate: "+translationLanguage}</button><button onClick={()=>setMuted(v=>!v)}><Volume2 size={15}/>{muted?"Unmute":"Sound"}</button><button onClick={()=>setShowMore(v=>!v)}><ShieldAlert size={15}/> Safety</button></div>
+    {showTranslationSettings&&<div className="chat-translation-panel"><div><b>Incoming message translation</b><small>Original message stays visible. Your own messages are never translated.</small></div><select value={translationLanguage} onChange={e=>{setTranslationLanguage(e.target.value);localStorage.setItem("lovelink-translation-language",e.target.value);}}><option value="off">Off — show original only</option><option value="Bengali">Bengali</option><option value="English">English</option><option value="Spanish">Spanish</option><option value="French">French</option><option value="Arabic">Arabic</option><option value="Hindi">Hindi</option><option value="Portuguese">Portuguese</option><option value="German">German</option><option value="Japanese">Japanese</option><option value="Korean">Korean</option><option value="Turkish">Turkish</option></select><small>{translationLanguage==="off"?"Translation is off by default.":"Selected: "+translationLanguage+". Incoming translations appear under the original once the translation service is connected."}</small></div>
     {showTheme&&<div className="chat-theme-picker"><b>Conversation theme</b>{["violet","rose","ocean","forest"].map(t=><button key={t} className={"theme-dot "+t+(chatTheme===t?" chosen":"")} onClick={()=>{setChatTheme(t);setShowTheme(false);}} aria-label={t+" theme"}/>)}</div>}
     {showMore&&<div className="chat-more-menu"><button onClick={()=>{setReportOpen(true);setShowMore(false);}}><Flag size={16}/> Report user</button><button onClick={()=>{setBlocked(true);setShowMore(false);setToast("This preview conversation is blocked.");}}><Ban size={16}/> Block user</button><button onClick={()=>{setShowMore(false);onSafety();}}><CircleHelp size={16}/> Safety center</button></div>}
     <div className="chat-message-scroll" ref={listRef}>
