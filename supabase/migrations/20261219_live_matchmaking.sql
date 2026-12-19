@@ -144,4 +144,54 @@ revoke all on function public.try_matchmaking() from public;
 grant execute on function public.join_matching_queue() to authenticated;
 grant execute on function public.try_matchmaking() to authenticated;
 
+
+-- Prevent users from editing trusted account fields through the profile update policy.
+create or replace function public.guard_profile_privileged_fields()
+returns trigger language plpgsql security definer set search_path=public
+as $
+begin
+  if auth.uid()=old.id and not public.is_staff() then
+    if new.role is distinct from old.role
+      or new.verification_status not in (old.verification_status,'pending')
+      or new.verified_at is distinct from old.verified_at
+      or new.coins is distinct from old.coins
+      or new.trust_score is distinct from old.trust_score
+      or new.total_chats is distinct from old.total_chats
+      or new.total_friends is distinct from old.total_friends
+      or new.total_gifts_sent is distinct from old.total_gifts_sent then
+      raise exception 'Trusted profile fields can only be changed by the moderation service';
+    end if;
+  end if;
+  return new;
+end $;
+drop trigger if exists lovelink_guard_profile_privileged_fields on public.profiles;
+create trigger lovelink_guard_profile_privileged_fields before update on public.profiles
+for each row execute function public.guard_profile_privileged_fields();
+
+create or replace function public.review_face_verification(
+  p_verification_id uuid,p_status public.verification_status,p_note text default null
+)
+returns void language plpgsql security definer set search_path=public
+as $
+declare v_user_id uuid;
+begin
+  if not public.is_staff() then raise exception 'Moderator access required'; end if;
+  if p_status not in ('verified','rejected','review') then raise exception 'Invalid review status'; end if;
+  update public.face_verifications
+  set status=p_status,reviewed_by=auth.uid(),review_note=left(coalesce(p_note,''),1000),reviewed_at=now()
+  where id=p_verification_id and status='pending'
+  returning user_id into v_user_id;
+  if v_user_id is null then raise exception 'Pending verification request not found'; end if;
+  update public.profiles
+  set verification_status=p_status,verified_at=case when p_status='verified' then now() else null end
+  where id=v_user_id;
+  if p_status='verified' then
+    update public.profiles set coins=coins+100 where id=v_user_id;
+    insert into public.coin_transactions(user_id,amount,reason,reference_id)
+    values(v_user_id,100,'verification',p_verification_id);
+  end if;
+end $;
+revoke all on function public.review_face_verification(uuid,public.verification_status,text) from public;
+grant execute on function public.review_face_verification(uuid,public.verification_status,text) to authenticated;
+
 commit;
