@@ -2,6 +2,8 @@
 -- Run once in Supabase SQL Editor after the existing schema.sql.
 begin;
 
+alter table public.profiles add column if not exists adult_confirmed boolean not null default false;
+
 create or replace function public.join_matching_queue()
 returns void
 language plpgsql
@@ -22,6 +24,8 @@ begin
 
   select * into v_profile from public.profiles where id = auth.uid();
   if not found then raise exception 'Complete your profile before matching'; end if;
+  if not v_profile.adult_confirmed then raise exception 'Confirm that you are 18 or older in profile setup'; end if;
+  if v_profile.verification_status <> 'verified' then raise exception 'Face verification approval is required before matching'; end if;
   select * into v_pref from public.user_preferences where user_id = auth.uid();
 
   insert into public.match_queue(
