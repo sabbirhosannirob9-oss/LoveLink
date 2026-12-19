@@ -157,7 +157,7 @@ function App() {
       setToast("Profile and matching preferences saved to your account.");
       go("profile");
     } catch (error) {
-      setToast(error instanceof Error ? error.message : "Could not save your profile.");
+      setToast(error && typeof error === "object" && "message" in error ? String(error.message) : error instanceof Error ? error.message : "Could not save your profile.");
     } finally {
       setSetupBusy(false);
     }
