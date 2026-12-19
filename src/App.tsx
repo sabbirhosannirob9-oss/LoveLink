@@ -10,7 +10,7 @@ import {
   Check, CircleHelp, Zap, Star, Smile, Bell, LogOut
 } from "lucide-react";
 
-type Page = "home" | "setup" | "chat" | "friends" | "profile" | "safety" | "rewards" | "auth";
+type Page = "home" | "setup" | "chat" | "friends" | "profile" | "safety" | "rewards" | "auth" | "matching" | "verification" | "requests" | "settings" | "missions" | "gifts" | "languages" | "memories";
 const features = [
   { icon: MessageCircle, title: "Stranger Chat", desc: "Meet someone new, one conversation at a time." },
   { icon: Mic, title: "Voice Messages", desc: "Share a thought when typing is not enough." },
