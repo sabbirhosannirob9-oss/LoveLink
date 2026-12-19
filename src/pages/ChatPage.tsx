@@ -91,7 +91,15 @@ export default function ChatPage({ onSafety, chatId, userId }: { onSafety: () =>
     if(error){setToast(error.message);return;}
     setDraft("");setReplyTo(null);setShowStickers(false);
   };
-  const react=(id:string,value:string)=>{setMessages(v=>v.map(m=>m.id===id?{...m,reaction:m.reaction===value?undefined:value}:m));setShowReactions(null);};
+  const react=async(id:string,value:string)=>{
+    if(!supabase||!userId||id.startsWith("local-")){setToast("Reaction is available on delivered messages.");return;}
+    const current=messages.find(m=>m.id===id)?.reaction;
+    const {error}=current===value
+      ?await supabase.from("message_reactions").delete().eq("message_id",id).eq("user_id",userId)
+      :await supabase.from("message_reactions").upsert({message_id:id,user_id:userId,reaction:value},{onConflict:"message_id,user_id"});
+    if(error){setToast(error.message);return;}
+    setMessages(v=>v.map(m=>m.id===id?{...m,reaction:current===value?undefined:value}:m));setShowReactions(null);
+  };
   const next=()=>{setReplyTo(null);setBlocked(false);setElapsed(0);setToast("Leave this conversation and start a new match from Matching.");};
   const addImage=async(file?:File)=>{
     if(!file)return;
@@ -107,7 +115,7 @@ export default function ChatPage({ onSafety, chatId, userId }: { onSafety: () =>
     setShowAttach(false);setToast("Image sent securely.");
   };
   const elapsedLabel=elapsed<60?elapsed+" min":"60 min";
-  const reactions=[{icon:Heart,label:"heart"},{icon:ThumbsUp,label:"like"},{icon:Smile,label:"smile"},{icon:Star,label:"star"}];
+  const reactions=[{icon:Heart,label:"heart"},{icon:ThumbsUp,label:"laugh"},{icon:Smile,label:"surprised"},{icon:Star,label:"sad"}];
 
   return <div className={"chat-experience theme-"+chatTheme}>
     <header className="chat-experience-head">
