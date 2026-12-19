@@ -536,3 +536,25 @@ commit;
 -- After running: create the first admin safely by promoting your own profile from SQL Editor:
 -- update public.profiles set role='admin' where id=(select id from auth.users where email='YOUR_LOGIN_EMAIL');
 -- Never expose the service_role key in the browser.
+
+
+-- Column-level privileges prevent clients from self-granting verification, staff role,
+-- coins, trust score, counters, or moderation outcomes through profile updates.
+revoke update on public.profiles from authenticated;
+grant update(nickname,bio,country_code,language_code,age_range,private_profile,avatar_key) on public.profiles to authenticated;
+revoke insert, update on public.face_verifications from authenticated;
+grant insert(user_id) on public.face_verifications to authenticated;
+
+-- A user can submit a liveness attempt, but only trusted server-side review logic
+-- can change its outcome. The browser never writes a verified status.
+drop policy if exists "verification own create" on public.face_verifications;
+create policy "verification own create" on public.face_verifications
+for insert to authenticated with check(user_id=auth.uid());
+
+-- Avoid allowing the client to mint reward balances or moderation records directly.
+revoke insert, update, delete on public.coin_transactions from authenticated;
+revoke insert, update, delete on public.user_bans from authenticated;
+revoke insert, update, delete on public.moderation_events from authenticated;
+revoke insert, update, delete on public.gift_events from authenticated;
+revoke insert, update, delete on public.user_missions from authenticated;
+revoke insert, update, delete on public.user_badges from authenticated;
