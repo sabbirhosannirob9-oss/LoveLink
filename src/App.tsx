@@ -240,7 +240,7 @@ function App() {
         </section>
       </div>}
 
-      {page === "chat" && user && <ChatPage chatId={activeChatId} userId={user.id} onSafety={() => go("safety")}/>}
+      {page === "chat" && user && <ChatPage chatId={activeChatId} userId={user.id} onSafety={() => go("safety")} onNext={()=>{setActiveChatId(null);go("matching");}}/>}
       {page === "chat" && !user && <div className="narrow-page"><section className="panel"><h2>Sign in to open messages</h2><button className="primary-button" onClick={()=>go("auth")}>Sign in</button></section></div>}
 
       {page === "friends" && <FriendsPage userId={user?.id} onFindPeople={() => go("matching")}/>}
