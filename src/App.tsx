@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import VerificationPage from "./pages/VerificationPage";
 import MatchingPage from "./pages/MatchingPage";
+import ChatPage from "./pages/ChatPage";
 import type { User } from "@supabase/supabase-js";
 import { getSession, signIn, signOut, signUp } from "./lib/auth";
 import { isSupabaseConfigured, supabase } from "./lib/supabase";
@@ -228,10 +229,7 @@ function App() {
         </section>
       </div>}
 
-      {page === "chat" && <div className="chat-layout">
-        <aside className="chat-sidebar panel"><div className="sidebar-title"><h3>Messages</h3><button className="icon-button" onClick={()=>setToast("Search will be connected with accounts")}><Search size={17}/></button></div><div className="empty-chat"><span className="empty-icon"><MessageCircle size={25}/></span><b>No active conversations</b><p>Your real chats will appear here after account and realtime services are connected.</p><button className="secondary-button" onClick={()=>go("setup")}>Find someone</button></div></aside>
-        <section className="chat-window panel"><div className="chat-head"><div className="chat-person"><span className="mini-avatar lavender"><UserRound size={18}/></span><div><b>Conversation preview</b><small><span className="live-dot"/> Interface preview</small></div></div><button className="icon-button" onClick={()=>go("safety")}><ShieldAlert size={18}/></button></div><div className="chat-expiry"><LockKeyhole size={14}/> Stranger conversations will use temporary retention rules when backend is enabled.</div><div className="message-list">{messages.map((m,i)=><div key={i} className={i%2===0?"message received":"message sent"}>{m}</div>)}</div><div className="chat-composer"><button className="icon-button" aria-label="Attach image" onClick={()=>setToast("Image sharing will be enabled with secure media transport")}><ImageIcon size={19}/></button><input value={message} onChange={e=>setMessage(e.target.value)} onKeyDown={e=>e.key==="Enter"&&sendMessage()} placeholder="Write a message..."/><button className="send-button" onClick={sendMessage} aria-label="Send message"><Send size={18}/></button></div><div className="preview-note">Local interface preview only · Messages are not sent to another person yet</div></section>
-      </div>}
+      {page === "chat" && <ChatPage onSafety={() => go("safety")}/>}
 
       {page === "friends" && <div className="narrow-page"><div className="page-heading"><div className="eyebrow">YOUR PEOPLE</div><h1>Friends</h1><p>Connections you choose to keep, all in one place.</p></div><section className="panel empty-state"><span className="empty-icon"><Users size={28}/></span><h3>Your friend list is waiting</h3><p>Once friend requests and accounts are connected, accepted friends will appear here.</p><button className="primary-button" onClick={()=>go("setup")}>Meet someone new <ArrowRight size={17}/></button></section></div>}
 
