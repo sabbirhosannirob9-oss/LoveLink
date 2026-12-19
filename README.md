@@ -1,57 +1,73 @@
 # LoveLink
 
-A mobile-first, responsive stranger-chat and friendship platform. The repository is being built in phases from the approved 98-feature roadmap.
+LoveLink is a mobile-first, responsive stranger-chat and friendship frontend, implemented in nine phases from the approved 98-feature roadmap.
 
-## Current phase
+## Project status
 
-**Phase 1 — Foundation and authentication (in progress)**
+**Phase 9 — Full Testing, Optimization & Cloudflare Launch preparation**
 
-Phase 1 progress tracker: 9 foundation capabilities implemented; 8 screen shells present (Discover, Account, Setup, Chat, Friends, Profile, Safety and Rewards). Account creation/sign-in, email-confirmation handling, session restoration, sign-out, database-backed profile creation, nickname updates with a 7-day cooldown, bio persistence, preference persistence and preference loading are implemented. The latest code changes are being checked by GitHub Actions. This phase is not marked complete until the current build passes and the Supabase SQL has been run in the target project.
-- React + TypeScript + Vite
-- Responsive desktop, tablet and mobile layouts
-- Light and dark themes
-- Initial page shells: Discover, Setup, Chat preview, Friends, Profile, Safety, Rewards
-- Accessible controls and reduced-motion support
-- Supabase email/password sign-up, sign-in, sign-out and session restoration
-- Supabase-backed profile setup and reload (nickname, bio, talk preference, Safe Mode and theme)
-- Email-confirmation-aware account creation and secure session handling
-- Database bootstrap in `supabase/schema.sql` (must still be run in Supabase SQL Editor)
+The React + TypeScript + Vite frontend includes account authentication, profile setup, matching preferences, chat UI, friend and badge screens, call controls, a Safety Center, and a wallet/gifts/missions hub.
 
-The current chat is explicitly a local UI preview. It does not connect users or send messages to a server.
+Important integration boundaries:
+- Supabase email/password authentication and the profile fields already wired in the app require the project's Supabase URL, anon key, and the matching database schema.
+- Matching, stranger discovery, real-time message delivery, translation, remote voice/video calls, server-side moderation, friend requests, coin transactions, and reward fulfilment are not live until their respective backend services are connected.
+- Camera preview and local UI states are browser-side features; they do not establish identity or create server-side enforcement.
+- Local preview data is not a real user, message, report, ban, payment, wallet balance, or reward.
+- Select and implement an appropriate age-assurance process before opening the service to the public. A self-attested checkbox is not age verification.
 
 ## Development
 
+Requirements: Node.js 22 or newer and npm.
+
 ```bash
 npm install
-npm run dev
 npm run typecheck
 npm run build
 npm run preview
 ```
 
+The GitHub Actions workflow runs `npm run build` on pushes and pull requests to `main`. This command includes TypeScript checking and the Vite production build.
+
 ## Cloudflare Pages
 
-Build output: `dist`
+Use these settings when connecting the GitHub repository:
 
-Build command: `npm run build`
+| Setting | Value |
+| --- | --- |
+| Production branch | `main` |
+| Build command | `npm run build` |
+| Build output directory | `dist` |
+| Root directory | `/` |
+| Node.js | `22` |
 
-Deploy command (after authenticating Wrangler): `npm run deploy`
+Add these build environment variables in Cloudflare Pages if Supabase authentication/profile features are to be enabled:
 
-Connect this repository to Cloudflare Pages and set the production branch to `main`.
+- `VITE_SUPABASE_URL`
+- `VITE_SUPABASE_ANON_KEY`
 
-## Planned architecture
+Use only the public anon/publishable key in browser builds. Never add a Supabase service-role key or other private credentials to `VITE_*` variables.
+
+The `public/_redirects` file provides the SPA fallback for client-side routes. `public/_headers` applies baseline browser security headers and cache rules.
+
+Deploy after configuring and authenticating Wrangler:
+
+```bash
+npm run deploy
+```
+
+A successful GitHub Actions build verifies compilation and bundling; it does not itself publish the site or verify production secrets, Supabase policies, domain/DNS, or backend integrations.
+
+## Planned service architecture
 
 - Cloudflare Pages: static frontend delivery
-- Cloudflare Workers + Durable Objects: realtime presence, matchmaking and chat signaling
-- Supabase: authentication and durable friend/profile data
-- WebRTC: peer-to-peer audio/video and media transport
-- Cloudflare Turnstile / rate limits: abuse resistance where appropriate
-
-Do not put service-role keys or private credentials in frontend environment variables.
+- Cloudflare Workers + Durable Objects: presence, matchmaking, chat and call signalling
+- Supabase: authentication and durable profile/friend data
+- WebRTC + TURN: peer-to-peer media transport and connectivity fallback
+- Server-side abuse controls: rate limits, moderation queue and age assurance
 
 ## Safety decisions
 
 - Face liveness checks must not be used to infer gender.
-- A self-declared identity or matching preference must be consent-based and editable.
-- A checkbox alone is not age verification. An age-assurance process must be selected before public launch.
-- "No recording" means the app does not record calls; it cannot prevent screenshots or external recording by a participant.
+- Identity and matching preferences must be consent-based and editable.
+- A checkbox alone is not age verification.
+- The app does not record calls, but cannot prevent screenshots or external recording by another participant.
