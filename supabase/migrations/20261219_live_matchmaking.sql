@@ -194,4 +194,26 @@ end $;
 revoke all on function public.review_face_verification(uuid,public.verification_status,text) from public;
 grant execute on function public.review_face_verification(uuid,public.verification_status,text) to authenticated;
 
+
+create or replace function public.leave_chat(p_chat_id uuid)
+returns void language plpgsql security definer set search_path=public
+as $
+declare v_kind public.chat_kind;
+begin
+  if auth.uid() is null then raise exception 'Authentication required'; end if;
+  if not public.is_chat_member(p_chat_id) then raise exception 'Not a chat member'; end if;
+  select kind into v_kind from public.chats where id=p_chat_id for update;
+  if v_kind='stranger' then
+    delete from public.messages where chat_id=p_chat_id;
+    delete from public.message_reactions where message_id in (select id from public.messages where chat_id=p_chat_id);
+    update public.chats set status='ended',ended_at=now() where id=p_chat_id;
+    update public.chat_members set left_at=now() where chat_id=p_chat_id and user_id=auth.uid();
+    update public.match_queue set queue_status='cancelled',matched_chat_id=null where matched_chat_id=p_chat_id;
+  else
+    update public.chat_members set left_at=now() where chat_id=p_chat_id and user_id=auth.uid();
+  end if;
+end $;
+revoke all on function public.leave_chat(uuid) from public;
+grant execute on function public.leave_chat(uuid) to authenticated;
+
 commit;
