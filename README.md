@@ -4,7 +4,7 @@ A mobile-first, responsive stranger-chat and friendship platform. The repository
 
 ## Current phase
 
-**Phase 0 — Foundation and responsive interface**
+**Phase 1 — Foundation and authentication (in progress)**
 - React + TypeScript + Vite
 - Responsive desktop, tablet and mobile layouts
 - Light and dark themes
