@@ -250,7 +250,7 @@ function App() {
       {page === "safety" && <SafetyCenterPage userId={user?.id}/>}
 
       {page === "matching" && <MatchingPage onOpenSafety={() => go("safety")} onMatched={(chatId)=>{setActiveChatId(chatId);go("chat");}}/>}
-      {page === "verification" && <VerificationPage/>}
+      {page === "verification" && <VerificationPage userId={user?.id}/>}
       {page === "requests" && <FriendsPage initialTab="requests" userId={user?.id} onFindPeople={() => go("matching")}/>}
       {page === "settings" && <div className="narrow-page"><div className="page-heading"><div className="eyebrow">MAKE LOVELINK YOURS</div><h1>Settings</h1><p>Manage the way LoveLink looks and feels.</p></div><section className="panel setup-panel"><div className="setting-row"><div><b>Appearance</b><small>Switch between light and dark themes</small></div><button className="secondary-button" onClick={()=>setTheme(t=>t==="dark"?"light":"dark")}>{theme==="dark"?"Dark mode":"Light mode"}</button></div><div className="setting-row"><div><b>Safe Mode</b><small>Protective matching preference</small></div><button className={safeMode?"toggle on":"toggle"} role="switch" aria-checked={safeMode} onClick={()=>setSafeMode(!safeMode)}><span/></button></div><button className="list-row" onClick={()=>go("safety")}><ShieldCheck size={18}/> Privacy and safety <ChevronRight size={17}/></button><button className="list-row" onClick={()=>go("profile")}><UserRound size={18}/> Account profile <ChevronRight size={17}/></button></section></div>}
       {page === "missions" && <RewardsHubPage userId={user?.id} chatId={activeChatId}/>}
