@@ -141,7 +141,7 @@ function App() {
       const languageCodes:Record<string,string>={English:"en",Spanish:"es",French:"fr",Arabic:"ar",Hindi:"hi",Bengali:"bn",Portuguese:"pt",German:"de",Japanese:"ja",Korean:"ko",Turkish:"tr"};
       const ageFilters:Record<string,string>={"18–24":"18-22","25–34":"23-27","35–44":"28-35","45–54":"36+","55+":"36+"};
       const { error: profileError } = await supabase.from("profiles").update({
-        bio: bio.trim(), country_code: countryCodes[country] || null,
+        bio: bio.trim(), adult_confirmed: adult, country_code: countryCodes[country] || null,
         language_code: languageCodes[language] || "en", age_range: ageRange,
         private_profile: privateProfile
       }).eq("id", user.id);
