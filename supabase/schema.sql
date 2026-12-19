@@ -541,7 +541,7 @@ commit;
 -- Column-level privileges prevent clients from self-granting verification, staff role,
 -- coins, trust score, counters, or moderation outcomes through profile updates.
 revoke update on public.profiles from authenticated;
-grant update(nickname,bio,country_code,language_code,age_range,private_profile,avatar_key) on public.profiles to authenticated;
+grant update(bio,country_code,language_code,age_range,private_profile,avatar_key) on public.profiles to authenticated;
 revoke insert, update on public.face_verifications from authenticated;
 grant insert(user_id) on public.face_verifications to authenticated;
 
