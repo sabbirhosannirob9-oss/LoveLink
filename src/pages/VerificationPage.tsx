@@ -1,15 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { BadgeCheck, Camera, CheckCircle2, Circle, ShieldCheck, Video, XCircle } from "lucide-react";
+import { supabase } from "../lib/supabase";
 
 const steps = ["Face centered", "Blink naturally", "Look left", "Look right"];
 
-export default function VerificationPage() {
+export default function VerificationPage({userId}:{userId?:string}) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const [cameraState, setCameraState] = useState<"idle" | "starting" | "ready" | "error">("idle");
   const [error, setError] = useState("");
   const [completed, setCompleted] = useState<number[]>([]);
   const [showReview, setShowReview] = useState(false);
+  const [verificationStatus,setVerificationStatus]=useState("unverified");
+  const [submitting,setSubmitting]=useState(false);
+  const [submitError,setSubmitError]=useState("");
 
   const stopCamera = () => {
     streamRef.current?.getTracks().forEach(track => track.stop());
@@ -38,14 +42,17 @@ export default function VerificationPage() {
   };
 
   useEffect(() => { if (cameraState === "ready" && videoRef.current && streamRef.current) videoRef.current.srcObject = streamRef.current; }, [cameraState]);
+  useEffect(()=>{if(!supabase||!userId)return;let active=true;void supabase.from("profiles").select("verification_status").eq("id",userId).maybeSingle().then(({data})=>{if(active&&data)setVerificationStatus(data.verification_status);});return()=>{active=false;};},[userId]);
   useEffect(() => () => streamRef.current?.getTracks().forEach(track => track.stop()), []);
+
+  const requestReview=async()=>{if(!supabase||!userId){setSubmitError("Sign in to request verification review.");return;}setSubmitting(true);setSubmitError("");const {error:e}=await supabase.from("face_verifications").insert({user_id:userId,status:"pending",liveness_passed:false,attempt_number:1});setSubmitting(false);if(e){setSubmitError(e.message);return;}setVerificationStatus("pending");setShowReview(false);};
 
   const toggleStep = (index: number) => {
     setCompleted(current => current.includes(index) ? current.filter(x => x !== index) : [...current, index]);
   };
 
   return <div className="narrow-page verification-page">
-    <div className="page-heading"><div className="eyebrow">TRUST & AUTHENTICITY</div><h1>Profile verification</h1><p>A transparent preview of the future liveness review process.</p></div>
+    <div className="page-heading"><div className="eyebrow">TRUST & AUTHENTICITY</div><h1>Profile verification</h1><p>Verification status: {verificationStatus}. A camera preview is not identity verification.</p></div>
     <section className="panel verification-panel">
       <div className="verification-intro"><span className="verification-symbol"><ShieldCheck size={25}/></span><div><h2>Protect the community</h2><p>Verification is optional in this preview. No video is uploaded or stored.</p></div></div>
       <div className="camera-stage">
@@ -58,7 +65,11 @@ export default function VerificationPage() {
       </div>
       <div className="liveness-heading"><div><h3>Liveness guidance</h3><p>Mark each instruction after you complete it. These checks are not automatically detected.</p></div><b>{completed.length}/4</b></div>
       <div className="liveness-steps">{steps.map((step,index)=><button key={step} className={completed.includes(index) ? "liveness-step done" : "liveness-step"} onClick={()=>toggleStep(index)}><span>{completed.includes(index) ? <CheckCircle2 size={19}/> : <Circle size={19}/>}</span><b>{step}</b><small>{completed.includes(index) ? "Marked complete" : "Tap when ready"}</small></button>)}</div>
-      <button className="primary-button full-button" disabled={completed.length !== 4} onClick={()=>setShowReview(true)}>Review my progress</button>
+      <button className="primary-button full-button" disabled={completed.length !== 4||verificationStatus==="verified"||verificationStatus==="pending"} onClick={()=>setShowReview(true)}>Request manual review</button>
+      {verificationStatus==="pending"&&<div className="review-result"><CheckCircle2 size={20}/><div><b>Review request submitted</b><p>A moderator must review this request and update your account. No verified badge is issued automatically.</p></div></div>}
+      {submitError&&<p className="verification-error">{submitError}</p>}
+      {showReview&&<div className="review-result"><div><b>Submit a manual review request?</b><p>The self-checklist does not prove liveness. Your request will remain pending until a moderator reviews it.</p><button className="primary-button" disabled={submitting} onClick={()=>void requestReview()}>{submitting?"Submitting…":"Submit review request"}</button></div></div>}
+      {verificationStatus==="verified"&&<div className="review-result"><CheckCircle2 size={20}/><div><b>Your account is verified</b><p>You can use verified-only matching.</p></div></div>}
       {showReview && <div className="review-result"><CheckCircle2 size={20}/><div><b>Preview checklist completed</b><p>This is not identity verification and no verified badge has been issued. A trusted verification provider and secure review service must be connected before launch.</p></div></div>}
       <div className="verification-disclaimer"><BadgeCheck size={17}/><p><b>Important:</b> A camera preview or self-marked liveness checklist cannot confirm a person's age, identity or gender. Final verification requires a compliant provider and human appeal/review path.</p></div>
     </section>
