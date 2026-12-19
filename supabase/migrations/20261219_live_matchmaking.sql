@@ -152,7 +152,7 @@ as $
 begin
   if auth.uid()=old.id and not public.is_staff() then
     if new.role is distinct from old.role
-      or new.verification_status not in (old.verification_status,'pending')
+      or (new.verification_status is distinct from old.verification_status and not (old.verification_status in ('unverified','rejected','review') and new.verification_status='pending'))
       or new.verified_at is distinct from old.verified_at
       or new.coins is distinct from old.coins
       or new.trust_score is distinct from old.trust_score
