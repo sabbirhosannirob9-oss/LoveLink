@@ -148,7 +148,7 @@ grant execute on function public.try_matchmaking() to authenticated;
 -- Prevent users from editing trusted account fields through the profile update policy.
 create or replace function public.guard_profile_privileged_fields()
 returns trigger language plpgsql security definer set search_path=public
-as $
+as $fn$
 begin
   if auth.uid()=old.id and not public.is_staff() then
     if new.role is distinct from old.role
@@ -163,7 +163,7 @@ begin
     end if;
   end if;
   return new;
-end $;
+end $fn$;
 drop trigger if exists lovelink_guard_profile_privileged_fields on public.profiles;
 create trigger lovelink_guard_profile_privileged_fields before update on public.profiles
 for each row execute function public.guard_profile_privileged_fields();
@@ -172,7 +172,7 @@ create or replace function public.review_face_verification(
   p_verification_id uuid,p_status public.verification_status,p_note text default null
 )
 returns void language plpgsql security definer set search_path=public
-as $
+as $fn$
 declare v_user_id uuid;
 begin
   if not public.is_staff() then raise exception 'Moderator access required'; end if;
@@ -190,25 +190,25 @@ begin
     insert into public.coin_transactions(user_id,amount,reason,reference_id)
     values(v_user_id,100,'verification',p_verification_id);
   end if;
-end $;
+end $fn$;
 revoke all on function public.review_face_verification(uuid,public.verification_status,text) from public;
 grant execute on function public.review_face_verification(uuid,public.verification_status,text) to authenticated;
 
 
 create or replace function public.is_chat_member(p_chat_id uuid)
 returns boolean language sql stable security definer set search_path=public
-as $
+as $fn$
   select exists(
     select 1 from public.chat_members cm
     join public.chats ch on ch.id=cm.chat_id
     where cm.chat_id=p_chat_id and cm.user_id=auth.uid()
       and cm.left_at is null and ch.status='active'
   );
-$;
+$fn$;
 
 create or replace function public.leave_chat(p_chat_id uuid)
 returns void language plpgsql security definer set search_path=public
-as $
+as $fn$
 declare v_kind public.chat_kind;
 begin
   if auth.uid() is null then raise exception 'Authentication required'; end if;
@@ -223,7 +223,7 @@ begin
   else
     update public.chat_members set left_at=now() where chat_id=p_chat_id and user_id=auth.uid();
   end if;
-end $;
+end $fn$;
 revoke all on function public.leave_chat(uuid) from public;
 grant execute on function public.leave_chat(uuid) to authenticated;
 
