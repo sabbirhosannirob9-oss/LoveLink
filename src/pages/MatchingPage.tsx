@@ -7,9 +7,9 @@ const countryCodes: Record<string,string> = { Bangladesh:"BD",India:"IN","United
 const languages = ["Any language","English","Spanish","French","Arabic","Hindi","Bengali","Portuguese","German","Japanese","Korean","Turkish"];
 const languageCodes: Record<string,string> = {"Any language":"any",English:"en",Spanish:"es",French:"fr",Arabic:"ar",Hindi:"hi",Bengali:"bn",Portuguese:"pt",German:"de",Japanese:"ja",Korean:"ko",Turkish:"tr"};
 const topics = ["Music","Movies","Gaming","Travel","Books","Technology","Art","Sports","Food","Language learning","Photography","Nature","Fitness","Culture","Science","Pets"];
-type Props = { onOpenSafety: () => void };
+type Props = { onOpenSafety: () => void; onMatched: (chatId: string) => void };
 
-export default function MatchingPage({ onOpenSafety }: Props) {
+export default function MatchingPage({ onOpenSafety, onMatched }: Props) {
   const [preference,setPreference]=useState("Anyone");
   const [country,setCountry]=useState("Any country");
   const [age,setAge]=useState("18–24");
@@ -47,7 +47,7 @@ export default function MatchingPage({ onOpenSafety }: Props) {
     const {data,error:rpcError}=await supabase.rpc("try_matchmaking");
     if(!active.current)return;
     if(rpcError){setError(rpcError.message);setStatus("Matching stopped");active.current=false;return;}
-    if(data){setMatchedChat(String(data));setStatus("A conversation has been created. Open Messages to continue.");active.current=false;return;}
+    if(data){setMatchedChat(String(data));setStatus("A conversation has been created. Opening Messages…");active.current=false;onMatched(String(data));return;}
     setStatus("Searching for a compatible person…");
     timer.current=window.setTimeout(()=>{void poll();},2200);
   };
