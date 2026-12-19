@@ -46,7 +46,7 @@ export default function ChatPage({ onSafety, chatId, userId }: { onSafety: () =>
       if(!alive)return;
       if(memberError||messageError){setToast(memberError?.message||messageError?.message||"Could not load this conversation.");setLoading(false);return;}
       setOtherUserId((members||[]).find(x=>x.user_id!==userId)?.user_id||null);
-      const mapped=await Promise.all((rows||[]).map(async(m:any)=>{
+      const mapped:ChatMessage[]=await Promise.all((rows||[]).map(async(m:any)=>{
         let imageUrl:string|undefined;
         if(m.message_type==="image_signal"&&m.body){const signed=await client.storage.from("chat-attachments").createSignedUrl(m.body,3600);imageUrl=signed.data?.signedUrl;}
         return {id:m.id,text:m.body||m.sticker_key||"Attachment",mine:m.sender_id===userId,time:new Date(m.created_at).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}),image:m.message_type==="image_signal",imageUrl};
