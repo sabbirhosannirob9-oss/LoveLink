@@ -10,9 +10,9 @@ export async function signUp(email: string, password: string, nickname: string):
 }
 
 export async function signIn(email: string, password: string): Promise<AuthResult> {
-  if (!supabase) return { user: null, error: new Error("Supabase is not configured. Add the VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY environment variables.") };
+  if (!supabase) return { user: null, session: null, error: new Error("Supabase is not configured. Add the VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY environment variables.") };
   const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-  return { user: data.user, error };
+  return { user: data.user, session: data.session, error };
 }
 
 export async function signOut(): Promise<{ error: AuthError | null }> {
