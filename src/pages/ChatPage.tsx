@@ -4,7 +4,7 @@ import { TRANSLATION_LANGUAGES, translateText } from "../lib/translation";
 import { ArrowLeft, Ban, Check, CircleHelp, Flag, Gift, Heart, Image as ImageIcon, Languages, LockKeyhole, MoreHorizontal, Phone, Reply, Send, ShieldAlert, Smile, Sparkles, Star, ThumbsUp, Video, Volume2, X } from "lucide-react";
 import { supabase } from "../lib/supabase";
 
-type ChatMessage = { id:string; text:string; mine:boolean; time:string; reply?:string; reaction?:string; image?:boolean; translatedText?:string; translatedLanguage?:string };
+type ChatMessage = { id:string; text:string; mine:boolean; time:string; reply?:string; reaction?:string; image?:boolean; translatedText?:string; translatedLanguage?:string; imageUrl?:string };
 const quickReplies = ["Hey! How's your day?","That's interesting!","Tell me more","Nice to meet you."];
 const stickerNames = ["hello","heart","thanks","wow","cute","love"];
 
@@ -46,13 +46,18 @@ export default function ChatPage({ onSafety, chatId, userId }: { onSafety: () =>
       if(!alive)return;
       if(memberError||messageError){setToast(memberError?.message||messageError?.message||"Could not load this conversation.");setLoading(false);return;}
       setOtherUserId((members||[]).find(x=>x.user_id!==userId)?.user_id||null);
-      setMessages((rows||[]).map((m:any)=>({id:m.id,text:m.body||m.sticker_key||"Attachment",mine:m.sender_id===userId,time:new Date(m.created_at).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}),image:m.message_type==="image_signal"})));
+      const mapped=await Promise.all((rows||[]).map(async(m:any)=>{
+        let imageUrl:string|undefined;
+        if(m.message_type==="image_signal"&&m.body){const signed=await client.storage.from("chat-attachments").createSignedUrl(m.body,3600);imageUrl=signed.data?.signedUrl;}
+        return {id:m.id,text:m.body||m.sticker_key||"Attachment",mine:m.sender_id===userId,time:new Date(m.created_at).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}),image:m.message_type==="image_signal",imageUrl};
+      }));
+      if(alive)setMessages(mapped);
       setLoading(false);
     };
     void load();
     const channel=client.channel("lovelink-chat-"+chatId).on("postgres_changes",{event:"INSERT",schema:"public",table:"messages",filter:"chat_id=eq."+chatId},payload=>{
       const m=payload.new as any;
-      setMessages(current=>current.some(x=>x.id===m.id)?current:[...current,{id:m.id,text:m.body||m.sticker_key||"Attachment",mine:m.sender_id===userId,time:new Date(m.created_at).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}),image:m.message_type==="image_signal"}]);
+      void (async()=>{let imageUrl:string|undefined;if(m.message_type==="image_signal"&&m.body){const signed=await client.storage.from("chat-attachments").createSignedUrl(m.body,3600);imageUrl=signed.data?.signedUrl;}setMessages(current=>current.some(x=>x.id===m.id)?current:[...current,{id:m.id,text:m.body||m.sticker_key||"Attachment",mine:m.sender_id===userId,time:new Date(m.created_at).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}),image:m.message_type==="image_signal",imageUrl}]);})();
     }).subscribe();
     return ()=>{alive=false;void client.removeChannel(channel);};
   },[chatId,userId]);
@@ -88,7 +93,19 @@ export default function ChatPage({ onSafety, chatId, userId }: { onSafety: () =>
   };
   const react=(id:string,value:string)=>{setMessages(v=>v.map(m=>m.id===id?{...m,reaction:m.reaction===value?undefined:value}:m));setShowReactions(null);};
   const next=()=>{setReplyTo(null);setBlocked(false);setElapsed(0);setToast("Leave this conversation and start a new match from Matching.");};
-  const addImage=(file?:File)=>{if(!file)return;if(!file.type.startsWith("image/")){setToast("Choose an image file.");return;}if(file.size>8*1024*1024){setToast("Choose an image smaller than 8 MB.");return;}setMessages(v=>[...v,{id:"local-"+Date.now(),text:file.name,mine:true,time:"now",image:true}]);setShowAttach(false);};
+  const addImage=async(file?:File)=>{
+    if(!file)return;
+    if(!file.type.startsWith("image/")){setToast("Choose an image file.");return;}
+    if(file.size>8*1024*1024){setToast("Choose an image smaller than 8 MB.");return;}
+    if(!supabase||!chatId){setToast("Open a live conversation before sharing an image.");return;}
+    const ext=file.name.split(".").pop()?.toLowerCase()||"jpg";
+    const path=chatId+"/"+userId+"/"+Date.now()+"."+ext;
+    const {error:uploadError}=await supabase.storage.from("chat-attachments").upload(path,file,{contentType:file.type,upsert:false});
+    if(uploadError){setToast(uploadError.message);return;}
+    const {error:messageError}=await supabase.from("messages").insert({chat_id:chatId,sender_id:userId,body:path,message_type:"image_signal"});
+    if(messageError){await supabase.storage.from("chat-attachments").remove([path]);setToast(messageError.message);return;}
+    setShowAttach(false);setToast("Image sent securely.");
+  };
   const elapsedLabel=elapsed<60?elapsed+" min":"60 min";
   const reactions=[{icon:Heart,label:"heart"},{icon:ThumbsUp,label:"like"},{icon:Smile,label:"smile"},{icon:Star,label:"star"}];
 
@@ -111,7 +128,7 @@ export default function ChatPage({ onSafety, chatId, userId }: { onSafety: () =>
         <div className="chat-message-content">
           {m.reply&&<div className="chat-reply-quote"><Reply size={12}/>{m.reply}</div>}
           <div className={"chat-bubble "+(m.mine?"outgoing":"incoming")}>
-            {m.image?<div className="chat-image-placeholder"><ImageIcon size={22}/><b>Private image</b><span>{m.text}</span><small>Blurred preview · tap reveal</small></div>:m.text}
+            {m.image?(m.imageUrl?<img className="chat-shared-image" src={m.imageUrl} alt="Shared privately in this conversation"/>:<div className="chat-image-placeholder"><ImageIcon size={22}/><b>Private image</b><span>Loading secure image…</span></div>):m.text}
           </div>
           {!m.mine&&translationLanguage!=="off"&&<div className="chat-translation-result"><Languages size={12}/><span>{m.translatedText||"Translating…"}</span></div>}
           <div className="chat-message-meta"><span>{m.time}</span>{m.reaction&&<span className="chat-reaction-pill">{m.reaction}</span>}<button onClick={()=>setReplyTo(m)} aria-label="Reply"><Reply size={12}/></button><button onClick={()=>setShowReactions(showReactions===m.id?null:m.id)} aria-label="React"><Smile size={13}/></button></div>
