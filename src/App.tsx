@@ -57,6 +57,12 @@ function App() {
     localStorage.setItem("lovelink-theme", theme);
   }, [theme]);
   useEffect(() => {
+    let active = true;
+    getSession().then(session => { if (active) setUser(session?.user ?? null); });
+    const subscription = supabase?.auth.onAuthStateChange((_event, session) => setUser(session?.user ?? null)).data.subscription;
+    return () => { active = false; subscription?.unsubscribe(); };
+  }, []);
+  useEffect(() => {
     if (!toast) return;
     const timer = window.setTimeout(() => setToast(""), 2600);
     return () => window.clearTimeout(timer);
