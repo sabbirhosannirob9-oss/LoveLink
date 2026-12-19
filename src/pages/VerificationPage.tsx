@@ -37,6 +37,7 @@ export default function VerificationPage() {
     }
   };
 
+  useEffect(() => { if (cameraState === "ready" && videoRef.current && streamRef.current) videoRef.current.srcObject = streamRef.current; }, [cameraState]);
   useEffect(() => () => streamRef.current?.getTracks().forEach(track => track.stop()), []);
 
   const toggleStep = (index: number) => {
