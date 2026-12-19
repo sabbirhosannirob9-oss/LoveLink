@@ -65,7 +65,8 @@ function App() {
     return () => { active = false; subscription?.unsubscribe(); };
   }, []);
   useEffect(() => {
-    if (!user || !supabase) {
+    const client = supabase;
+    if (!user || !client) {
       setSavedNickname("");
       setNickname("");
       setBio("");
@@ -74,8 +75,8 @@ function App() {
     let active = true;
     const loadProfile = async () => {
       const [{ data: profile, error: profileError }, { data: preferences }] = await Promise.all([
-        supabase.from("profiles").select("nickname,bio").eq("id", user.id).maybeSingle(),
-        supabase.from("user_preferences").select("talk_preference,safe_mode,theme").eq("user_id", user.id).maybeSingle()
+        client.from("profiles").select("nickname,bio").eq("id", user.id).maybeSingle(),
+        client.from("user_preferences").select("talk_preference,safe_mode,theme").eq("user_id", user.id).maybeSingle()
       ]);
       if (!active) return;
       if (profileError) {
