@@ -3,6 +3,7 @@ import VerificationPage from "./pages/VerificationPage";
 import MatchingPage from "./pages/MatchingPage";
 import ChatPage from "./pages/ChatPage";
 import FriendsPage from "./pages/FriendsPage";
+import SafetyCenterPage from "./pages/SafetyCenterPage";
 import type { User } from "@supabase/supabase-js";
 import { getSession, signIn, signOut, signUp } from "./lib/auth";
 import { isSupabaseConfigured, supabase } from "./lib/supabase";
@@ -236,7 +237,7 @@ function App() {
 
       {page === "profile" && <div className="narrow-page"><div className="page-heading"><div className="eyebrow">YOUR SPACE</div><h1>My profile</h1><p>Your profile controls and personal details. Account-backed profile data is shown here after sign-in.</p></div><section className="panel profile-panel"><div className="profile-avatar">{avatarPreview ? <img src={avatarPreview} alt="Your profile"/> : <UserRound size={36}/>}</div><h2>{nickname || user?.user_metadata?.nickname || "Your nickname"}</h2><p>{bio || "Your short introduction will appear here."}</p><div className="profile-stats"><div><b>—</b><small>Friends</small></div><div><b>—</b><small>Coins</small></div><div><b>0</b><small>Badges</small></div></div><div className="profile-badges"><b>Profile badges</b><div><span><BadgeCheck size={15}/> Verification pending</span><span><ShieldCheck size={15}/> Safe member</span></div><small>Badges are awarded only after their real requirements are met.</small></div><button className="secondary-button" onClick={()=>go("setup")}>Edit profile</button>{user && <button className="list-row" onClick={async()=>{await signOut();setToast("Signed out");go("home");}}><LogOut size={18}/> Sign out <ChevronRight size={17}/></button>}{!user && <button className="secondary-button" onClick={()=>go("auth")}>Sign in to your account</button>}<button className="list-row" onClick={()=>go("safety")}><ShieldCheck size={18}/> Privacy & safety <ChevronRight size={17}/></button><button className="list-row" onClick={()=>go("rewards")}><Coins size={18}/> Rewards & missions <ChevronRight size={17}/></button></section></div>}
 
-      {page === "safety" && <div className="narrow-page"><div className="page-heading"><div className="eyebrow">YOU'RE IN CONTROL</div><h1>Safety & privacy</h1><p>Clear controls and honest information about how your data is handled.</p></div><section className="panel safety-list"><div className="safety-item"><ShieldCheck/><div><b>Report and block</b><p>Tools to stop unwanted contact and submit a report.</p></div></div><div className="safety-item"><LockKeyhole/><div><b>Private by design</b><p>Stranger chat retention and friend chat storage will be handled separately.</p></div></div><div className="safety-item"><Camera/><div><b>Camera permissions</b><p>Camera and microphone are requested only when a feature needs them.</p></div></div><div className="safety-item"><CircleHelp/><div><b>Get help</b><p>Support and account appeal flows will be added before public launch.</p></div></div></section></div>}
+      {page === "safety" && <SafetyCenterPage/>}
 
       {page === "matching" && <MatchingPage onOpenSafety={() => go("safety")}/>}
       {page === "verification" && <VerificationPage/>}
