@@ -62,6 +62,8 @@ as $$
 declare
   v_me public.match_queue%rowtype;
   v_my_country char(2);
+  v_my_age_filter text;
+  v_my_verified boolean;
   v_candidate_id uuid;
   v_chat_id uuid;
 begin
@@ -77,7 +79,17 @@ begin
     return v_chat_id;
   end if;
 
-  select country_code into v_my_country
+  select country_code,
+         verification_status='verified',
+         case age_range
+           when '18–24' then '18-22'
+           when '25–34' then '23-27'
+           when '35–44' then '28-35'
+           when '45–54' then '36+'
+           when '55+' then '36+'
+           else 'any'
+         end
+    into v_my_country,v_my_verified,v_my_age_filter
   from public.profiles where id = auth.uid();
 
   select q.user_id into v_candidate_id
@@ -87,6 +99,13 @@ begin
     and q.user_id <> auth.uid()
     and (q.country_filter is null or q.country_filter = v_my_country)
     and (v_me.country_filter is null or candidate.country_code = v_me.country_filter)
+    and (v_me.age_filter = 'any' or case candidate.age_range
+      when '18–24' then '18-22' when '25–34' then '23-27'
+      when '35–44' then '28-35' when '45–54' then '36+'
+      when '55+' then '36+' else 'any' end = v_me.age_filter)
+    and (q.age_filter = 'any' or v_my_age_filter = q.age_filter)
+    and (not v_me.safe_mode or candidate.verification_status = 'verified')
+    and (not q.safe_mode or coalesce(v_my_verified,false))
     and (q.language_code = v_me.language_code or q.language_code = 'any' or v_me.language_code = 'any')
     and not exists (
       select 1 from public.blocks b
