@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import CallPanel from "./CallPanel";
 import { ArrowLeft, Ban, Check, ChevronDown, CircleHelp, Flag, Gift, Heart, Image as ImageIcon, Languages, LockKeyhole, Mic, MoreHorizontal, Phone, Reply, Send, ShieldAlert, Smile, Sparkles, Star, ThumbsUp, Video, Volume2, X } from "lucide-react";
 
 type ChatMessage = { id:number; text:string; mine:boolean; time:string; reply?:string; reaction?:string; image?:boolean; translatedText?:string };
@@ -21,6 +22,7 @@ export default function ChatPage({ onSafety }: { onSafety: () => void }) {
   const [chatTheme,setChatTheme] = useState("violet");
   const [translationLanguage,setTranslationLanguage] = useState(() => localStorage.getItem("lovelink-translation-language") || "off");
   const [showTranslationSettings,setShowTranslationSettings] = useState(false);
+  const [callMode,setCallMode] = useState<"voice"|"video"|null>(null);
   const [typing,setTyping] = useState(false);
   const [muted,setMuted] = useState(false);
   const [blocked,setBlocked] = useState(false);
@@ -47,7 +49,7 @@ export default function ChatPage({ onSafety }: { onSafety: () => void }) {
       <button className="chat-back" onClick={next} aria-label="Leave conversation"><ArrowLeft size={19}/></button>
       <div className="chat-stranger-avatar">?</div>
       <div className="chat-stranger-info"><b>Stranger</b><span><i/> Connected · Private conversation</span></div>
-      <div className="chat-head-actions"><button className="chat-tool" onClick={()=>setToast("Voice calling requires the WebRTC service.")} aria-label="Voice call"><Phone size={18}/></button><button className="chat-tool" onClick={()=>setToast("Video calling requires the WebRTC service.")} aria-label="Video call"><Video size={18}/></button><button className="chat-tool" onClick={()=>setShowMore(v=>!v)} aria-label="More options"><MoreHorizontal size={19}/></button></div>
+      <div className="chat-head-actions"><button className="chat-tool" onClick={()=>setCallMode("voice")} aria-label="Voice call"><Phone size={18}/></button><button className="chat-tool" onClick={()=>setCallMode("video")} aria-label="Video call"><Video size={18}/></button><button className="chat-tool" onClick={()=>setShowMore(v=>!v)} aria-label="More options"><MoreHorizontal size={19}/></button></div>
     </header>
     <div className="chat-private-strip"><LockKeyhole size={13}/> Stranger chat · Temporary session · {elapsedLabel} elapsed <button onClick={onSafety}>Safety</button></div>
     <div className="chat-toolbar"><button onClick={()=>setShowTheme(v=>!v)}><Sparkles size={15}/> Theme</button><button className={translationLanguage!=="off"?"chat-translation-active":""} onClick={()=>setShowTranslationSettings(v=>!v)}><Languages size={15}/> {translationLanguage==="off"?"Translate: Off":"Translate: "+translationLanguage}</button><button onClick={()=>setMuted(v=>!v)}><Volume2 size={15}/>{muted?"Unmute":"Sound"}</button><button onClick={()=>setShowMore(v=>!v)}><ShieldAlert size={15}/> Safety</button></div>
@@ -78,6 +80,7 @@ export default function ChatPage({ onSafety }: { onSafety: () => void }) {
       <div className="chat-composer-full"><button className="chat-composer-icon" onClick={()=>setShowAttach(v=>!v)} disabled={blocked} aria-label="Attach"><ImageIcon size={19}/></button><button className="chat-composer-icon" onClick={()=>setShowStickers(v=>!v)} disabled={blocked} aria-label="Stickers"><Smile size={19}/></button><input value={draft} disabled={blocked} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send();}}} placeholder={blocked?"Conversation blocked":"Write a message..."}/><button className="chat-send-button" disabled={!draft.trim()||blocked} onClick={()=>send()} aria-label="Send message"><Send size={18}/></button></div>
       <div className="chat-composer-footer"><span>Be kind. Never share passwords or private details.</span><button onClick={next}>Next stranger <ArrowLeft size={13}/></button></div>
     </div>
+    {callMode&&<CallPanel mode={callMode} onClose={()=>setCallMode(null)}/>}
     {reportOpen&&<div className="chat-modal-backdrop"><div className="chat-report-modal"><button className="chat-modal-close" onClick={()=>setReportOpen(false)}><X size={18}/></button><span className="report-icon"><Flag size={21}/></span><h2>Report this user</h2><p>Choose the reason that best describes your concern. Reports will be submitted once moderation services are connected.</p><select value={reportReason} onChange={e=>setReportReason(e.target.value)}>{["Harassment or bullying","Sexual content","Hate or threats","Spam or scam","Underage concern","Other safety concern"].map(x=><option key={x}>{x}</option>)}</select><button className="primary-button full-button" onClick={()=>{setReportOpen(false);setToast("Report preview recorded locally. Moderation service is not connected.");}}><Flag size={16}/> Continue report preview</button></div></div>}
     {toast&&<div className="chat-toast"><Check size={15}/>{toast}</div>}
   </div>;
