@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import CallPanel from "./CallPanel";
+import { TRANSLATION_LANGUAGES, translateText } from "../lib/translation";
 import { ArrowLeft, Ban, Check, ChevronDown, CircleHelp, Flag, Gift, Heart, Image as ImageIcon, Languages, LockKeyhole, Mic, MoreHorizontal, Phone, Reply, Send, ShieldAlert, Smile, Sparkles, Star, ThumbsUp, Video, Volume2, X } from "lucide-react";
 
 type ChatMessage = { id:number; text:string; mine:boolean; time:string; reply?:string; reaction?:string; image?:boolean; translatedText?:string };
@@ -20,7 +21,7 @@ export default function ChatPage({ onSafety }: { onSafety: () => void }) {
   const [showMore,setShowMore] = useState(false);
   const [showTheme,setShowTheme] = useState(false);
   const [chatTheme,setChatTheme] = useState("violet");
-  const [translationLanguage,setTranslationLanguage] = useState(() => localStorage.getItem("lovelink-translation-language") || "off");
+  const [translationLanguage,setTranslationLanguage] = useState(() => { const saved=localStorage.getItem("lovelink-translation-language")||"off"; const legacy=TRANSLATION_LANGUAGES.find(x=>x.name.toLowerCase()===saved.toLowerCase()); return legacy?.code || saved; });
   const [showTranslationSettings,setShowTranslationSettings] = useState(false);
   const [callMode,setCallMode] = useState<"voice"|"video"|null>(null);
   const [typing,setTyping] = useState(false);
@@ -35,6 +36,25 @@ export default function ChatPage({ onSafety }: { onSafety: () => void }) {
 
   useEffect(()=>{ const t=window.setInterval(()=>setElapsed(v=>v+1),60000); return ()=>window.clearInterval(t); },[]);
   useEffect(()=>{ if(listRef.current) listRef.current.scrollTop=listRef.current.scrollHeight; },[messages,typing]);
+  useEffect(() => {
+    if (translationLanguage === "off") {
+      setMessages(current => current.some(m => m.translatedText) ? current.map(m => ({ ...m, translatedText: undefined })) : current);
+      return;
+    }
+    const controller = new AbortController();
+    const pending = messages.filter(message => !message.mine && !message.image && message.text.trim() && !message.translatedText);
+    for (const message of pending) {
+      void translateText(message.text, translationLanguage, controller.signal)
+        .then(translatedText => {
+          if (!controller.signal.aborted) setMessages(current => current.map(item => item.id === message.id ? { ...item, translatedText } : item));
+        })
+        .catch(error => {
+          if (!controller.signal.aborted) setToast(error instanceof Error ? error.message : "Translation failed. Try again.");
+        });
+    }
+    return () => controller.abort();
+  }, [translationLanguage, messages]);
+
   useEffect(()=>{ if(!toast)return; const t=window.setTimeout(()=>setToast(""),2400); return ()=>window.clearTimeout(t); },[toast]);
 
   const send=(text=draft)=>{const value=text.trim();if(!value||blocked)return;setMessages(v=>[...v,{id:Date.now(),text:value,mine:true,time:"now",reply:replyTo?.text}]);setDraft("");setReplyTo(null);setShowStickers(false);setTyping(true);window.setTimeout(()=>setTyping(false),1700);};
@@ -52,8 +72,8 @@ export default function ChatPage({ onSafety }: { onSafety: () => void }) {
       <div className="chat-head-actions"><button className="chat-tool" onClick={()=>setCallMode("voice")} aria-label="Voice call"><Phone size={18}/></button><button className="chat-tool" onClick={()=>setCallMode("video")} aria-label="Video call"><Video size={18}/></button><button className="chat-tool" onClick={()=>setShowMore(v=>!v)} aria-label="More options"><MoreHorizontal size={19}/></button></div>
     </header>
     <div className="chat-private-strip"><LockKeyhole size={13}/> Stranger chat · Temporary session · {elapsedLabel} elapsed <button onClick={onSafety}>Safety</button></div>
-    <div className="chat-toolbar"><button onClick={()=>setShowTheme(v=>!v)}><Sparkles size={15}/> Theme</button><button className={translationLanguage!=="off"?"chat-translation-active":""} onClick={()=>setShowTranslationSettings(v=>!v)}><Languages size={15}/> {translationLanguage==="off"?"Translate: Off":"Translate: "+translationLanguage}</button><button onClick={()=>setMuted(v=>!v)}><Volume2 size={15}/>{muted?"Unmute":"Sound"}</button><button onClick={()=>setShowMore(v=>!v)}><ShieldAlert size={15}/> Safety</button></div>
-    {showTranslationSettings&&<div className="chat-translation-panel"><div><b>Incoming message translation</b><small>Original message stays visible. Your own messages are never translated.</small></div><select value={translationLanguage} onChange={e=>{setTranslationLanguage(e.target.value);localStorage.setItem("lovelink-translation-language",e.target.value);}}><option value="off">Off — show original only</option><option value="Bengali">Bengali</option><option value="English">English</option><option value="Spanish">Spanish</option><option value="French">French</option><option value="Arabic">Arabic</option><option value="Hindi">Hindi</option><option value="Portuguese">Portuguese</option><option value="German">German</option><option value="Japanese">Japanese</option><option value="Korean">Korean</option><option value="Turkish">Turkish</option></select><small>{translationLanguage==="off"?"Translation is off by default.":"Selected: "+translationLanguage+". Incoming translations appear under the original once the translation service is connected."}</small></div>}
+    <div className="chat-toolbar"><button onClick={()=>setShowTheme(v=>!v)}><Sparkles size={15}/> Theme</button><button className={translationLanguage!=="off"?"chat-translation-active":""} onClick={()=>setShowTranslationSettings(v=>!v)}><Languages size={15}/> {translationLanguage==="off"?"Translate: Off":"Translate: "+(TRANSLATION_LANGUAGES.find(x=>x.code===translationLanguage)?.name||translationLanguage)}</button><button onClick={()=>setMuted(v=>!v)}><Volume2 size={15}/>{muted?"Unmute":"Sound"}</button><button onClick={()=>setShowMore(v=>!v)}><ShieldAlert size={15}/> Safety</button></div>
+    {showTranslationSettings&&<div className="chat-translation-panel"><div><b>Incoming message translation</b><small>Original message stays visible. Your own messages are never translated.</small></div><select value={translationLanguage} onChange={e=>{setTranslationLanguage(e.target.value);localStorage.setItem("lovelink-translation-language",e.target.value);}}><option value="off">Off — show original only</option>{TRANSLATION_LANGUAGES.map(language=><option key={language.code} value={language.code}>{language.name}</option>)}</select><small>{translationLanguage==="off"?"Translation is off by default.":"Incoming messages are translated below the original text. Your outgoing messages stay unchanged."}</small></div>}
     {showTheme&&<div className="chat-theme-picker"><b>Conversation theme</b>{["violet","rose","ocean","forest"].map(t=><button key={t} className={"theme-dot "+t+(chatTheme===t?" chosen":"")} onClick={()=>{setChatTheme(t);setShowTheme(false);}} aria-label={t+" theme"}/>)}</div>}
     {showMore&&<div className="chat-more-menu"><button onClick={()=>{setReportOpen(true);setShowMore(false);}}><Flag size={16}/> Report user</button><button onClick={()=>{setBlocked(true);setShowMore(false);try{const current=JSON.parse(localStorage.getItem("lovelink-blocked-users")||"[]");if(!current.some((x:{nickname:string})=>x.nickname==="Stranger (chat preview)")){current.unshift({id:"chat-"+Date.now(),nickname:"Stranger (chat preview)",date:new Date().toLocaleDateString()});localStorage.setItem("lovelink-blocked-users",JSON.stringify(current));}}catch{}setToast("Blocked in this preview and added to this device’s local block list.");}}><Ban size={16}/> Block user</button><button onClick={()=>{setShowMore(false);onSafety();}}><CircleHelp size={16}/> Safety center</button></div>}
     <div className="chat-message-scroll" ref={listRef}>
@@ -65,7 +85,7 @@ export default function ChatPage({ onSafety }: { onSafety: () => void }) {
           <div className={"chat-bubble "+(m.mine?"outgoing":"incoming")}>
             {m.image?<div className="chat-image-placeholder"><ImageIcon size={22}/><b>Private image</b><span>{m.text}</span><small>Blurred preview · tap reveal</small></div>:m.text}
           </div>
-          {!m.mine&&translationLanguage!=="off"&&<div className="chat-translation-result"><Languages size={12}/><span>{m.translatedText||"Translation will appear here when the translation service is connected."}</span></div>}
+          {!m.mine&&translationLanguage!=="off"&&<div className="chat-translation-result"><Languages size={12}/><span>{m.translatedText||"Translating…"}</span></div>}
           <div className="chat-message-meta"><span>{m.time}</span>{m.reaction&&<span className="chat-reaction-pill">{m.reaction}</span>}<button onClick={()=>setReplyTo(m)} aria-label="Reply"><Reply size={12}/></button><button onClick={()=>setShowReactions(showReactions===m.id?null:m.id)} aria-label="React"><Smile size={13}/></button></div>
           {showReactions===m.id&&<div className="chat-reaction-picker">{reactions.map(({icon:Icon,label})=><button key={label} onClick={()=>react(m.id,label)} aria-label={label}><Icon size={17}/></button>)}</div>}
         </div>
