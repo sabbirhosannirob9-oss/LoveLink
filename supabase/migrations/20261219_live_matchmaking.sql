@@ -1,0 +1,124 @@
+-- LoveLink live matchmaking migration
+-- Run once in Supabase SQL Editor after the existing schema.sql.
+begin;
+
+create or replace function public.join_matching_queue()
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_pref public.user_preferences%rowtype;
+  v_profile public.profiles%rowtype;
+begin
+  if auth.uid() is null then raise exception 'Authentication required'; end if;
+  if exists (
+    select 1 from public.user_bans b
+    where b.user_id = auth.uid()
+      and b.starts_at <= now()
+      and (b.permanent or b.ends_at is null or b.ends_at > now())
+  ) then raise exception 'Account is restricted from matching'; end if;
+
+  select * into v_profile from public.profiles where id = auth.uid();
+  if not found then raise exception 'Complete your profile before matching'; end if;
+  select * into v_pref from public.user_preferences where user_id = auth.uid();
+
+  insert into public.match_queue(
+    user_id, talk_preference, country_filter, age_filter,
+    language_code, interests, safe_mode, queue_status, queued_at, matched_chat_id
+  ) values (
+    auth.uid(),
+    coalesce(v_pref.talk_preference, 'anyone'),
+    v_pref.country_filter,
+    coalesce(v_pref.age_filter, 'any'),
+    coalesce(v_profile.language_code, 'en'),
+    coalesce(v_pref.interests, '{}'),
+    coalesce(v_pref.safe_mode, true),
+    'waiting', now(), null
+  )
+  on conflict (user_id) do update set
+    talk_preference = excluded.talk_preference,
+    country_filter = excluded.country_filter,
+    age_filter = excluded.age_filter,
+    language_code = excluded.language_code,
+    interests = excluded.interests,
+    safe_mode = excluded.safe_mode,
+    queue_status = 'waiting',
+    queued_at = now(),
+    matched_chat_id = null;
+end;
+$$;
+
+create or replace function public.try_matchmaking()
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_me public.match_queue%rowtype;
+  v_my_country char(2);
+  v_candidate_id uuid;
+  v_chat_id uuid;
+begin
+  if auth.uid() is null then raise exception 'Authentication required'; end if;
+
+  select * into v_me
+  from public.match_queue
+  where user_id = auth.uid() and queue_status = 'waiting'
+  for update;
+  if not found then
+    select matched_chat_id into v_chat_id
+    from public.match_queue where user_id = auth.uid();
+    return v_chat_id;
+  end if;
+
+  select country_code into v_my_country
+  from public.profiles where id = auth.uid();
+
+  select q.user_id into v_candidate_id
+  from public.match_queue q
+  join public.profiles candidate on candidate.id = q.user_id
+  where q.queue_status = 'waiting'
+    and q.user_id <> auth.uid()
+    and (q.country_filter is null or q.country_filter = v_my_country)
+    and (v_me.country_filter is null or candidate.country_code = v_me.country_filter)
+    and (q.language_code = v_me.language_code or q.language_code = 'any' or v_me.language_code = 'any')
+    and not exists (
+      select 1 from public.blocks b
+      where (b.blocker_id = auth.uid() and b.blocked_id = q.user_id)
+         or (b.blocker_id = q.user_id and b.blocked_id = auth.uid())
+    )
+    and not exists (
+      select 1 from public.user_bans b
+      where b.user_id = q.user_id and b.starts_at <= now()
+        and (b.permanent or b.ends_at is null or b.ends_at > now())
+    )
+  order by q.queued_at
+  for update of q skip locked
+  limit 1;
+
+  if v_candidate_id is null then return null; end if;
+
+  insert into public.chats(kind, status, created_by, expires_at)
+  values ('stranger', 'active', auth.uid(), now() + interval '1 hour')
+  returning id into v_chat_id;
+
+  insert into public.chat_members(chat_id, user_id)
+  values (v_chat_id, auth.uid()), (v_chat_id, v_candidate_id);
+
+  update public.match_queue
+  set queue_status = 'matched', matched_chat_id = v_chat_id
+  where user_id in (auth.uid(), v_candidate_id);
+
+  return v_chat_id;
+end;
+$$;
+
+revoke all on function public.join_matching_queue() from public;
+revoke all on function public.try_matchmaking() from public;
+grant execute on function public.join_matching_queue() to authenticated;
+grant execute on function public.try_matchmaking() to authenticated;
+
+commit;
