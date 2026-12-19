@@ -20,6 +20,8 @@
     "@vitejs/plugin-react": "latest",
     "typescript": "latest",
     "vite": "latest",
-    "wrangler": "latest"
+    "wrangler": "latest",
+    "@types/react": "^19.1.10",
+    "@types/react-dom": "^19.1.9"
   }
 }
