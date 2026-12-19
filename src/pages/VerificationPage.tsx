@@ -45,7 +45,7 @@ export default function VerificationPage({userId}:{userId?:string}) {
   useEffect(()=>{if(!supabase||!userId)return;let active=true;void supabase.from("profiles").select("verification_status").eq("id",userId).maybeSingle().then(({data})=>{if(active&&data)setVerificationStatus(data.verification_status);});return()=>{active=false;};},[userId]);
   useEffect(() => () => streamRef.current?.getTracks().forEach(track => track.stop()), []);
 
-  const requestReview=async()=>{if(!supabase||!userId){setSubmitError("Sign in to request verification review.");return;}setSubmitting(true);setSubmitError("");const {error:e}=await supabase.from("face_verifications").insert({user_id:userId,status:"pending",liveness_passed:false,attempt_number:1});setSubmitting(false);if(e){setSubmitError(e.message);return;}setVerificationStatus("pending");setShowReview(false);};
+  const requestReview=async()=>{if(!supabase||!userId){setSubmitError("Sign in to request verification review.");return;}setSubmitting(true);setSubmitError("");const {error:e}=await supabase.from("face_verifications").insert({user_id:userId,status:"pending",liveness_passed:false,attempt_number:1});setSubmitting(false);if(e){setSubmitError(e.message);return;}const {error:profileError}=await supabase.from("profiles").update({verification_status:"pending"}).eq("id",userId);if(profileError){setSubmitError(profileError.message);return;}setVerificationStatus("pending");setShowReview(false);};
 
   const toggleStep = (index: number) => {
     setCompleted(current => current.includes(index) ? current.filter(x => x !== index) : [...current, index]);
