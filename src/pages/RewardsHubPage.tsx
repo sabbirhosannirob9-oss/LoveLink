@@ -17,6 +17,7 @@ export default function RewardsHubPage({userId,chatId}:{userId?:string;chatId?:s
  const [error,setError]=useState("");
  const load=async()=>{
   if(!supabase||!userId){setError("Sign in to use your wallet and rewards.");return;}
+  await supabase.rpc("record_daily_visit");
   const [{data:profile,error:pe},{data:tx,error:te},{data:catalog,error:ge},{data:catalogMissions,error:me},{data:progress,error:ue}]=await Promise.all([
    supabase.from("profiles").select("coins").eq("id",userId).single(),
    supabase.from("coin_transactions").select("id,amount,reason,created_at").eq("user_id",userId).order("created_at",{ascending:false}).limit(50),
