@@ -1,0 +1,242 @@
+-- LoveLink launch patch: run once AFTER supabase/schema.sql in Supabase SQL Editor.
+-- This bundles live matchmaking, private chat media/realtime and server-derived mission progress.
+begin;
+
+-- LoveLink live matchmaking migration
+-- Run once in Supabase SQL Editor after the existing schema.sql.
+begin;
+
+create or replace function public.join_matching_queue()
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_pref public.user_preferences%rowtype;
+  v_profile public.profiles%rowtype;
+begin
+  if auth.uid() is null then raise exception 'Authentication required'; end if;
+  if exists (
+    select 1 from public.user_bans b
+    where b.user_id = auth.uid()
+      and b.starts_at <= now()
+      and (b.permanent or b.ends_at is null or b.ends_at > now())
+  ) then raise exception 'Account is restricted from matching'; end if;
+
+  select * into v_profile from public.profiles where id = auth.uid();
+  if not found then raise exception 'Complete your profile before matching'; end if;
+  select * into v_pref from public.user_preferences where user_id = auth.uid();
+
+  insert into public.match_queue(
+    user_id, talk_preference, country_filter, age_filter,
+    language_code, interests, safe_mode, queue_status, queued_at, matched_chat_id
+  ) values (
+    auth.uid(),
+    coalesce(v_pref.talk_preference, 'anyone'),
+    v_pref.country_filter,
+    coalesce(v_pref.age_filter, 'any'),
+    coalesce(v_profile.language_code, 'en'),
+    coalesce(v_pref.interests, '{}'),
+    coalesce(v_pref.safe_mode, true),
+    'waiting', now(), null
+  )
+  on conflict (user_id) do update set
+    talk_preference = excluded.talk_preference,
+    country_filter = excluded.country_filter,
+    age_filter = excluded.age_filter,
+    language_code = excluded.language_code,
+    interests = excluded.interests,
+    safe_mode = excluded.safe_mode,
+    queue_status = 'waiting',
+    queued_at = now(),
+    matched_chat_id = null;
+end;
+$$;
+
+create or replace function public.try_matchmaking()
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_me public.match_queue%rowtype;
+  v_my_country char(2);
+  v_candidate_id uuid;
+  v_chat_id uuid;
+begin
+  if auth.uid() is null then raise exception 'Authentication required'; end if;
+
+  select * into v_me
+  from public.match_queue
+  where user_id = auth.uid() and queue_status = 'waiting'
+  for update;
+  if not found then
+    select matched_chat_id into v_chat_id
+    from public.match_queue where user_id = auth.uid();
+    return v_chat_id;
+  end if;
+
+  select country_code into v_my_country
+  from public.profiles where id = auth.uid();
+
+  select q.user_id into v_candidate_id
+  from public.match_queue q
+  join public.profiles candidate on candidate.id = q.user_id
+  where q.queue_status = 'waiting'
+    and q.user_id <> auth.uid()
+    and (q.country_filter is null or q.country_filter = v_my_country)
+    and (v_me.country_filter is null or candidate.country_code = v_me.country_filter)
+    and (q.language_code = v_me.language_code or q.language_code = 'any' or v_me.language_code = 'any')
+    and not exists (
+      select 1 from public.blocks b
+      where (b.blocker_id = auth.uid() and b.blocked_id = q.user_id)
+         or (b.blocker_id = q.user_id and b.blocked_id = auth.uid())
+    )
+    and not exists (
+      select 1 from public.user_bans b
+      where b.user_id = q.user_id and b.starts_at <= now()
+        and (b.permanent or b.ends_at is null or b.ends_at > now())
+    )
+  order by q.queued_at
+  for update of q skip locked
+  limit 1;
+
+  if v_candidate_id is null then return null; end if;
+
+  insert into public.chats(kind, status, created_by, expires_at)
+  values ('stranger', 'active', auth.uid(), now() + interval '1 hour')
+  returning id into v_chat_id;
+
+  insert into public.chat_members(chat_id, user_id)
+  values (v_chat_id, auth.uid()), (v_chat_id, v_candidate_id);
+
+  update public.match_queue
+  set queue_status = 'matched', matched_chat_id = v_chat_id
+  where user_id in (auth.uid(), v_candidate_id);
+
+  return v_chat_id;
+end;
+$$;
+
+revoke all on function public.join_matching_queue() from public;
+revoke all on function public.try_matchmaking() from public;
+grant execute on function public.join_matching_queue() to authenticated;
+grant execute on function public.try_matchmaking() to authenticated;
+
+-- LoveLink realtime chat and private attachment storage
+begin;
+
+insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
+values('chat-attachments','chat-attachments',false,8388608,array['image/jpeg','image/png','image/webp','image/gif'])
+on conflict(id) do update set public=false,file_size_limit=8388608,
+  allowed_mime_types=array['image/jpeg','image/png','image/webp','image/gif'];
+
+drop policy if exists "chat attachment member read" on storage.objects;
+create policy "chat attachment member read" on storage.objects for select to authenticated
+using(bucket_id='chat-attachments' and exists(
+  select 1 from public.chat_members cm
+  where cm.chat_id=(storage.foldername(name))[1]::uuid
+    and cm.user_id=auth.uid() and cm.left_at is null
+));
+
+drop policy if exists "chat attachment owner upload" on storage.objects;
+create policy "chat attachment owner upload" on storage.objects for insert to authenticated
+with check(bucket_id='chat-attachments'
+  and (storage.foldername(name))[2]=auth.uid()::text
+  and exists(select 1 from public.chat_members cm
+    where cm.chat_id=(storage.foldername(name))[1]::uuid
+      and cm.user_id=auth.uid() and cm.left_at is null)
+);
+
+drop policy if exists "chat attachment owner delete" on storage.objects;
+create policy "chat attachment owner delete" on storage.objects for delete to authenticated
+using(bucket_id='chat-attachments'
+  and (storage.foldername(name))[2]=auth.uid()::text
+  and exists(select 1 from public.chat_members cm
+    where cm.chat_id=(storage.foldername(name))[1]::uuid
+      and cm.user_id=auth.uid() and cm.left_at is null)
+);
+
+do $$
+begin
+  if not exists(select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='messages') then
+    alter publication supabase_realtime add table public.messages;
+  end if;
+  if not exists(select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='call_sessions') then
+    alter publication supabase_realtime add table public.call_sessions;
+  end if;
+end $$;
+
+-- LoveLink mission progress is derived from verified server-side events.
+begin;
+
+create or replace function public.bump_user_mission(p_user_id uuid,p_code text)
+returns void language plpgsql security definer set search_path=public
+as $$
+declare v_id uuid; v_target integer;
+begin
+  select id,target_count into v_id,v_target from public.missions
+  where code=p_code and active=true and (valid_date is null or valid_date>=current_date);
+  if v_id is null then return; end if;
+  insert into public.user_missions(user_id,mission_id,progress,completed_at)
+  values(p_user_id,v_id,1,case when v_target<=1 then now() else null end)
+  on conflict(user_id,mission_id) do update set
+    progress=least(public.user_missions.progress+1,v_target),
+    completed_at=case when public.user_missions.progress+1>=v_target
+      then coalesce(public.user_missions.completed_at,now())
+      else public.user_missions.completed_at end;
+end $$;
+
+create or replace function public.on_chat_completed_missions()
+returns trigger language plpgsql security definer set search_path=public
+as $$
+declare m record;
+begin
+  if new.status='ended' and old.status is distinct from new.status then
+    for m in select user_id from public.chat_members where chat_id=new.id and left_at is null loop
+      perform public.bump_user_mission(m.user_id,'complete_chat_1');
+      perform public.bump_user_mission(m.user_id,'complete_chats_3');
+    end loop;
+  end if;
+  return new;
+end $$;
+drop trigger if exists lovelink_chat_mission_progress on public.chats;
+create trigger lovelink_chat_mission_progress after update of status on public.chats
+for each row execute function public.on_chat_completed_missions();
+
+create or replace function public.on_friendship_mission_progress()
+returns trigger language plpgsql security definer set search_path=public
+as $$
+begin
+  perform public.bump_user_mission(new.user_low,'make_friend_1');
+  perform public.bump_user_mission(new.user_high,'make_friend_1');
+  return new;
+end $$;
+drop trigger if exists lovelink_friend_mission_progress on public.friendships;
+create trigger lovelink_friend_mission_progress after insert on public.friendships
+for each row execute function public.on_friendship_mission_progress();
+
+create or replace function public.on_gift_mission_progress()
+returns trigger language plpgsql security definer set search_path=public
+as $$
+begin
+  perform public.bump_user_mission(new.sender_id,'send_gift_1');
+  return new;
+end $$;
+drop trigger if exists lovelink_gift_mission_progress on public.gift_events;
+create trigger lovelink_gift_mission_progress after insert on public.gift_events
+for each row execute function public.on_gift_mission_progress();
+
+create or replace function public.record_daily_visit()
+returns void language plpgsql security definer set search_path=public
+as $$
+begin
+  if auth.uid() is null then raise exception 'Authentication required'; end if;
+  perform public.bump_user_mission(auth.uid(),'daily_visit');
+end $$;
+revoke all on function public.record_daily_visit() from public;
+grant execute on function public.record_daily_visit() to authenticated;
+
+commit;
