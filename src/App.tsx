@@ -45,6 +45,7 @@ function App() {
   });
   const [mobileMenu, setMobileMenu] = useState(false);
   const [nickname, setNickname] = useState("");
+  const [savedNickname, setSavedNickname] = useState("");
   const [bio, setBio] = useState("");
   const [preference, setPreference] = useState("Anyone");
   const [safeMode, setSafeMode] = useState(true);
@@ -64,6 +65,38 @@ function App() {
     return () => { active = false; subscription?.unsubscribe(); };
   }, []);
   useEffect(() => {
+    if (!user || !supabase) {
+      setSavedNickname("");
+      return;
+    }
+    let active = true;
+    const loadProfile = async () => {
+      const [{ data: profile, error: profileError }, { data: preferences }] = await Promise.all([
+        supabase.from("profiles").select("nickname,bio").eq("id", user.id).maybeSingle(),
+        supabase.from("user_preferences").select("talk_preference,safe_mode,theme").eq("user_id", user.id).maybeSingle()
+      ]);
+      if (!active) return;
+      if (profileError) {
+        setToast("Could not load your profile: " + profileError.message);
+        return;
+      }
+      if (profile) {
+        const name = profile.nickname ?? "";
+        setNickname(name);
+        setSavedNickname(name);
+        setBio(profile.bio ?? "");
+      }
+      if (preferences) {
+        const savedPreference = String(preferences.talk_preference ?? "anyone");
+        setPreference(savedPreference.charAt(0).toUpperCase() + savedPreference.slice(1));
+        setSafeMode(Boolean(preferences.safe_mode));
+        if (preferences.theme === "light" || preferences.theme === "dark") setTheme(preferences.theme);
+      }
+    };
+    void loadProfile();
+    return () => { active = false; };
+  }, [user?.id]);
+  useEffect(() => {
     if (!toast) return;
     const timer = window.setTimeout(() => setToast(""), 2600);
     return () => window.clearTimeout(timer);
@@ -72,17 +105,31 @@ function App() {
   const go = (next: Page) => { setPage(next); setMobileMenu(false); window.scrollTo({ top: 0, behavior: "smooth" }); };
   const saveSetup = async () => {
     if (!user || !supabase) { setToast("Sign in before saving your profile."); go("auth"); return; }
-    if (nickname.trim().length < 3 || nickname.trim().length > 20 || !adult) return;
+    const cleanNickname = nickname.trim();
+    if (cleanNickname.length < 3 || cleanNickname.length > 20 || !adult) return;
     setSetupBusy(true);
-    const { error: nameError } = await supabase.rpc("set_nickname", { p_nickname: nickname.trim() });
-    if (nameError) { setSetupBusy(false); setToast(nameError.message); return; }
-    const { error: profileError } = await supabase.from("profiles").update({ bio: bio.trim() }).eq("id", user.id);
-    if (profileError) { setSetupBusy(false); setToast(profileError.message); return; }
-    const { error: preferenceError } = await supabase.from("user_preferences").upsert({ user_id: user.id, talk_preference: preference.toLowerCase(), safe_mode: safeMode, theme }, { onConflict: "user_id" });
-    setSetupBusy(false);
-    if (preferenceError) { setToast(preferenceError.message); return; }
-    setToast("Profile saved securely.");
-    go("profile");
+    try {
+      if (cleanNickname.toLowerCase() !== savedNickname.toLowerCase()) {
+        const { error } = await supabase.rpc("set_nickname", { p_nickname: cleanNickname });
+        if (error) throw error;
+      }
+      const { error: profileError } = await supabase.from("profiles").update({ bio: bio.trim() }).eq("id", user.id);
+      if (profileError) throw profileError;
+      const { error: preferenceError } = await supabase.from("user_preferences").upsert({
+        user_id: user.id,
+        talk_preference: preference.toLowerCase(),
+        safe_mode: safeMode,
+        theme
+      }, { onConflict: "user_id" });
+      if (preferenceError) throw preferenceError;
+      setSavedNickname(cleanNickname);
+      setToast("Profile saved securely.");
+      go("profile");
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : "Could not save your profile.");
+    } finally {
+      setSetupBusy(false);
+    }
   };
 
   const sendMessage = () => {
