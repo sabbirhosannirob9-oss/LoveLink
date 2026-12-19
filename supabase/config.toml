@@ -1,0 +1,7 @@
+project_id = "lovelink"
+
+[functions.sumsub-access-token]
+verify_jwt = true
+
+[functions.sumsub-webhook]
+verify_jwt = false
