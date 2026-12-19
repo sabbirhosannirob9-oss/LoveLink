@@ -6,14 +6,15 @@ A mobile-first, responsive stranger-chat and friendship platform. The repository
 
 **Phase 1 — Foundation and authentication (in progress)**
 
-Phase 1 progress tracker: 5 foundation capabilities implemented; 4 page shells present (Discover, Account, Setup, Profile). The profile setup now writes nickname, bio and matching preferences to Supabase after sign-in. CI type declarations were added after the first build exposed missing React types. This phase is not marked complete until CI passes and the Supabase SQL has been run in the target project.
+Phase 1 progress tracker: 9 foundation capabilities implemented; 8 screen shells present (Discover, Account, Setup, Chat, Friends, Profile, Safety and Rewards). Account creation/sign-in, email-confirmation handling, session restoration, sign-out, database-backed profile creation, nickname updates with a 7-day cooldown, bio persistence, preference persistence and preference loading are implemented. The latest code changes are being checked by GitHub Actions. This phase is not marked complete until the current build passes and the Supabase SQL has been run in the target project.
 - React + TypeScript + Vite
 - Responsive desktop, tablet and mobile layouts
 - Light and dark themes
 - Initial page shells: Discover, Setup, Chat preview, Friends, Profile, Safety, Rewards
 - Accessible controls and reduced-motion support
 - Supabase email/password sign-up, sign-in, sign-out and session restoration
-- Supabase-backed profile setup (nickname, bio, talk preference, Safe Mode and theme)
+- Supabase-backed profile setup and reload (nickname, bio, talk preference, Safe Mode and theme)
+- Email-confirmation-aware account creation and secure session handling
 - Database bootstrap in `supabase/schema.sql` (must still be run in Supabase SQL Editor)
 
 The current chat is explicitly a local UI preview. It does not connect users or send messages to a server.
