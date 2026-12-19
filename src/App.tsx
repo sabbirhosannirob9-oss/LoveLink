@@ -137,18 +137,25 @@ function App() {
         const { error } = await supabase.rpc("set_nickname", { p_nickname: cleanNickname });
         if (error) throw error;
       }
-      const { error: profileError } = await supabase.from("profiles").update({ bio: bio.trim() }).eq("id", user.id);
+      const countryCodes:Record<string,string>={"Bangladesh":"BD","India":"IN","United States":"US","United Kingdom":"GB","Canada":"CA","Australia":"AU","Pakistan":"PK","Nepal":"NP","Sri Lanka":"LK"};
+      const languageCodes:Record<string,string>={English:"en",Spanish:"es",French:"fr",Arabic:"ar",Hindi:"hi",Bengali:"bn",Portuguese:"pt",German:"de",Japanese:"ja",Korean:"ko",Turkish:"tr"};
+      const ageFilters:Record<string,string>={"18–24":"18-22","25–34":"23-27","35–44":"28-35","45–54":"36+","55+":"36+"};
+      const { error: profileError } = await supabase.from("profiles").update({
+        bio: bio.trim(), country_code: countryCodes[country] || null,
+        language_code: languageCodes[language] || "en", age_range: ageRange,
+        private_profile: privateProfile
+      }).eq("id", user.id);
       if (profileError) throw profileError;
       const { error: preferenceError } = await supabase.from("user_preferences").upsert({
-        user_id: user.id,
-        talk_preference: preference.toLowerCase(),
-        safe_mode: safeMode,
-        theme
+        user_id: user.id, talk_preference: preference.toLowerCase(), safe_mode: safeMode,
+        theme, country_filter: countryCodes[country] || null,
+        age_filter: ageFilters[ageRange] || "any", interests,
+        profile_visibility: privateProfile ? "private" : "public"
       }, { onConflict: "user_id" });
       if (preferenceError) throw preferenceError;
       setSavedNickname(cleanNickname);
       localStorage.setItem("lovelink-profile-preferences", JSON.stringify({ country, ageRange, language, interests, privateProfile }));
-      setToast("Profile saved. Extended preferences are stored on this device until database fields are connected.");
+      setToast("Profile and matching preferences saved to your account.");
       go("profile");
     } catch (error) {
       setToast(error instanceof Error ? error.message : "Could not save your profile.");
