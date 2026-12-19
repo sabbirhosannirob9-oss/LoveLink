@@ -1,0 +1,82 @@
+import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, Ban, Check, ChevronDown, CircleHelp, Flag, Gift, Heart, Image as ImageIcon, Languages, LockKeyhole, Mic, MoreHorizontal, Phone, Reply, Send, ShieldAlert, Smile, Sparkles, Star, ThumbsUp, Video, Volume2, X } from "lucide-react";
+
+type ChatMessage = { id:number; text:string; mine:boolean; time:string; reply?:string; reaction?:string; image?:boolean };
+const quickReplies = ["Hey! How's your day?","That's interesting!","Tell me more","Nice to meet you."];
+const stickerNames = ["hello","heart","thanks","wow","cute","love"];
+
+export default function ChatPage({ onSafety }: { onSafety: () => void }) {
+  const [messages,setMessages] = useState<ChatMessage[]>([
+    {id:1,text:"Hey there! Nice to meet you.",mine:false,time:"now"},
+    {id:2,text:"Hi! How's your day going?",mine:true,time:"now"},
+    {id:3,text:"Pretty good, thanks for asking. What do you enjoy doing?",mine:false,time:"now"}
+  ]);
+  const [draft,setDraft] = useState("");
+  const [replyTo,setReplyTo] = useState<ChatMessage|null>(null);
+  const [showReactions,setShowReactions] = useState<number|null>(null);
+  const [showStickers,setShowStickers] = useState(false);
+  const [showAttach,setShowAttach] = useState(false);
+  const [showMore,setShowMore] = useState(false);
+  const [showTheme,setShowTheme] = useState(false);
+  const [chatTheme,setChatTheme] = useState("violet");
+  const [translated,setTranslated] = useState<number[]>([]);
+  const [typing,setTyping] = useState(false);
+  const [muted,setMuted] = useState(false);
+  const [blocked,setBlocked] = useState(false);
+  const [reportOpen,setReportOpen] = useState(false);
+  const [reportReason,setReportReason] = useState("Harassment or bullying");
+  const [toast,setToast] = useState("");
+  const [elapsed,setElapsed] = useState(0);
+  const listRef = useRef<HTMLDivElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(()=>{ const t=window.setInterval(()=>setElapsed(v=>v+1),60000); return ()=>window.clearInterval(t); },[]);
+  useEffect(()=>{ if(listRef.current) listRef.current.scrollTop=listRef.current.scrollHeight; },[messages,typing]);
+  useEffect(()=>{ if(!toast)return; const t=window.setTimeout(()=>setToast(""),2400); return ()=>window.clearTimeout(t); },[toast]);
+
+  const send=(text=draft)=>{const value=text.trim();if(!value||blocked)return;setMessages(v=>[...v,{id:Date.now(),text:value,mine:true,time:"now",reply:replyTo?.text}]);setDraft("");setReplyTo(null);setShowStickers(false);setTyping(true);window.setTimeout(()=>setTyping(false),1700);};
+  const react=(id:number,value:string)=>{setMessages(v=>v.map(m=>m.id===id?{...m,reaction:m.reaction===value?undefined:value}:m));setShowReactions(null);};
+  const next=()=>{setMessages([]);setReplyTo(null);setBlocked(false);setElapsed(0);setToast("Next conversation preview ready. Live matching is not connected.");};
+  const addImage=(file?:File)=>{if(!file)return;if(!file.type.startsWith("image/")){setToast("Choose an image file.");return;}if(file.size>8*1024*1024){setToast("Choose an image smaller than 8 MB.");return;}setMessages(v=>[...v,{id:Date.now(),text:file.name,mine:true,time:"now",image:true}]);setShowAttach(false);};
+  const elapsedLabel=elapsed<60?elapsed+" min":"60 min";
+  const reactions=[{icon:Heart,label:"heart"},{icon:ThumbsUp,label:"like"},{icon:Smile,label:"smile"},{icon:Star,label:"star"}];
+
+  return <div className={"chat-experience theme-"+chatTheme}>
+    <header className="chat-experience-head">
+      <button className="chat-back" onClick={next} aria-label="Leave conversation"><ArrowLeft size={19}/></button>
+      <div className="chat-stranger-avatar">?</div>
+      <div className="chat-stranger-info"><b>Stranger</b><span><i/> Connected · Private conversation</span></div>
+      <div className="chat-head-actions"><button className="chat-tool" onClick={()=>setToast("Voice calling requires the WebRTC service.")} aria-label="Voice call"><Phone size={18}/></button><button className="chat-tool" onClick={()=>setToast("Video calling requires the WebRTC service.")} aria-label="Video call"><Video size={18}/></button><button className="chat-tool" onClick={()=>setShowMore(v=>!v)} aria-label="More options"><MoreHorizontal size={19}/></button></div>
+    </header>
+    <div className="chat-private-strip"><LockKeyhole size={13}/> Stranger chat · Temporary session · {elapsedLabel} elapsed <button onClick={onSafety}>Safety</button></div>
+    <div className="chat-toolbar"><button onClick={()=>setShowTheme(v=>!v)}><Sparkles size={15}/> Theme</button><button onClick={()=>setToast("Translation provider is not connected yet.")}><Languages size={15}/> Translate</button><button onClick={()=>setMuted(v=>!v)}><Volume2 size={15}/>{muted?"Unmute":"Sound"}</button><button onClick={()=>setShowMore(v=>!v)}><ShieldAlert size={15}/> Safety</button></div>
+    {showTheme&&<div className="chat-theme-picker"><b>Conversation theme</b>{["violet","rose","ocean","forest"].map(t=><button key={t} className={"theme-dot "+t+(chatTheme===t?" chosen":"")} onClick={()=>{setChatTheme(t);setShowTheme(false);}} aria-label={t+" theme"}/>)}</div>}
+    {showMore&&<div className="chat-more-menu"><button onClick={()=>{setReportOpen(true);setShowMore(false);}}><Flag size={16}/> Report user</button><button onClick={()=>{setBlocked(true);setShowMore(false);setToast("This preview conversation is blocked.");}}><Ban size={16}/> Block user</button><button onClick={()=>{setShowMore(false);onSafety();}}><CircleHelp size={16}/> Safety center</button></div>}
+    <div className="chat-message-scroll" ref={listRef}>
+      <div className="chat-session-note"><span/> You are connected with a stranger. Be respectful and protect your personal information.</div>
+      {messages.map(m=><div key={m.id} className={m.mine?"chat-message-row mine":"chat-message-row"}>
+        {!m.mine&&<span className="chat-mini-avatar">?</span>}
+        <div className="chat-message-content">
+          {m.reply&&<div className="chat-reply-quote"><Reply size={12}/>{m.reply}</div>}
+          <div className={"chat-bubble "+(m.mine?"outgoing":"incoming")}>
+            {m.image?<div className="chat-image-placeholder"><ImageIcon size={22}/><b>Private image</b><span>{m.text}</span><small>Blurred preview · tap reveal</small></div>:m.text}
+          </div>
+          <div className="chat-message-meta"><span>{m.time}</span>{m.reaction&&<span className="chat-reaction-pill">{m.reaction}</span>}<button onClick={()=>setReplyTo(m)} aria-label="Reply"><Reply size={12}/></button><button onClick={()=>setShowReactions(showReactions===m.id?null:m.id)} aria-label="React"><Smile size={13}/></button></div>
+          {showReactions===m.id&&<div className="chat-reaction-picker">{reactions.map(({icon:Icon,label})=><button key={label} onClick={()=>react(m.id,label)} aria-label={label}><Icon size={17}/></button>)}</div>}
+        </div>
+      </div>)}
+      {typing&&!blocked&&<div className="chat-typing"><span/><span/><span/> Stranger is typing</div>}
+      {blocked&&<div className="chat-blocked"><Ban size={20}/> This conversation is blocked in the preview.</div>}
+    </div>
+    {replyTo&&!blocked&&<div className="chat-replying"><Reply size={14}/><span><b>Replying to</b> {replyTo.text}</span><button onClick={()=>setReplyTo(null)}><X size={16}/></button></div>}
+    {showStickers&&!blocked&&<div className="chat-sticker-panel"><div className="sticker-panel-head"><b>Stickers</b><button onClick={()=>setShowStickers(false)}><X size={16}/></button></div><div className="sticker-grid">{stickerNames.map(name=><button key={name} onClick={()=>send("["+name+" sticker]")}>{name.toUpperCase()}</button>)}</div><small>PNG sticker assets will load automatically from assets/stickers when added.</small></div>}
+    {showAttach&&!blocked&&<div className="chat-attach-panel"><button onClick={()=>fileRef.current?.click()}><ImageIcon size={18}/> Choose image</button><button onClick={()=>{setShowAttach(false);setToast("Gift sending will be enabled with the wallet service.");}}><Gift size={18}/> Send a gift</button><input ref={fileRef} hidden type="file" accept="image/*" onChange={e=>addImage(e.target.files?.[0])}/></div>}
+    <div className="chat-composer-wrap">
+      <div className="chat-quick-replies">{quickReplies.map(q=><button key={q} onClick={()=>send(q)} disabled={blocked}>{q}</button>)}</div>
+      <div className="chat-composer-full"><button className="chat-composer-icon" onClick={()=>setShowAttach(v=>!v)} disabled={blocked} aria-label="Attach"><ImageIcon size={19}/></button><button className="chat-composer-icon" onClick={()=>setShowStickers(v=>!v)} disabled={blocked} aria-label="Stickers"><Smile size={19}/></button><input value={draft} disabled={blocked} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send();}}} placeholder={blocked?"Conversation blocked":"Write a message..."}/><button className="chat-send-button" disabled={!draft.trim()||blocked} onClick={()=>send()} aria-label="Send message"><Send size={18}/></button></div>
+      <div className="chat-composer-footer"><span>Be kind. Never share passwords or private details.</span><button onClick={next}>Next stranger <ArrowLeft size={13}/></button></div>
+    </div>
+    {reportOpen&&<div className="chat-modal-backdrop"><div className="chat-report-modal"><button className="chat-modal-close" onClick={()=>setReportOpen(false)}><X size={18}/></button><span className="report-icon"><Flag size={21}/></span><h2>Report this user</h2><p>Choose the reason that best describes your concern. Reports will be submitted once moderation services are connected.</p><select value={reportReason} onChange={e=>setReportReason(e.target.value)}>{["Harassment or bullying","Sexual content","Hate or threats","Spam or scam","Underage concern","Other safety concern"].map(x=><option key={x}>{x}</option>)}</select><button className="primary-button full-button" onClick={()=>{setReportOpen(false);setToast("Report preview recorded locally. Moderation service is not connected.");}}><Flag size={16}/> Continue report preview</button></div></div>}
+    {toast&&<div className="chat-toast"><Check size={15}/>{toast}</div>}
+  </div>;
+}
