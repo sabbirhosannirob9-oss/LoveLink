@@ -1,18 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import CallPanel from "./CallPanel";
 import { TRANSLATION_LANGUAGES, translateText } from "../lib/translation";
-import { ArrowLeft, Ban, Check, ChevronDown, CircleHelp, Flag, Gift, Heart, Image as ImageIcon, Languages, LockKeyhole, Mic, MoreHorizontal, Phone, Reply, Send, ShieldAlert, Smile, Sparkles, Star, ThumbsUp, Video, Volume2, X } from "lucide-react";
+import { ArrowLeft, Ban, Check, CircleHelp, Flag, Gift, Heart, Image as ImageIcon, Languages, LockKeyhole, MoreHorizontal, Phone, Reply, Send, ShieldAlert, Smile, Sparkles, Star, ThumbsUp, Video, Volume2, X } from "lucide-react";
+import { supabase } from "../lib/supabase";
 
-type ChatMessage = { id:number; text:string; mine:boolean; time:string; reply?:string; reaction?:string; image?:boolean; translatedText?:string; translatedLanguage?:string };
+type ChatMessage = { id:string; text:string; mine:boolean; time:string; reply?:string; reaction?:string; image?:boolean; translatedText?:string; translatedLanguage?:string };
 const quickReplies = ["Hey! How's your day?","That's interesting!","Tell me more","Nice to meet you."];
 const stickerNames = ["hello","heart","thanks","wow","cute","love"];
 
-export default function ChatPage({ onSafety }: { onSafety: () => void }) {
-  const [messages,setMessages] = useState<ChatMessage[]>([
-    {id:1,text:"Hey there! Nice to meet you.",mine:false,time:"now"},
-    {id:2,text:"Hi! How's your day going?",mine:true,time:"now"},
-    {id:3,text:"Pretty good, thanks for asking. What do you enjoy doing?",mine:false,time:"now"}
-  ]);
+export default function ChatPage({ onSafety, chatId, userId }: { onSafety: () => void; chatId: string | null; userId: string }) {
+  const [messages,setMessages] = useState<ChatMessage[]>([]);
+  const [otherUserId,setOtherUserId] = useState<string|null>(null);
+  const [loading,setLoading] = useState(true);
   const [draft,setDraft] = useState("");
   const [replyTo,setReplyTo] = useState<ChatMessage|null>(null);
   const [showReactions,setShowReactions] = useState<number|null>(null);
@@ -35,6 +34,28 @@ export default function ChatPage({ onSafety }: { onSafety: () => void }) {
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(()=>{ const t=window.setInterval(()=>setElapsed(v=>v+1),60000); return ()=>window.clearInterval(t); },[]);
+  useEffect(()=>{
+    if(!supabase||!chatId||!userId){setLoading(false);return;}
+    let alive=true;
+    const load=async()=>{
+      const [{data:members,error:memberError},{data:rows,error:messageError}]=await Promise.all([
+        supabase.from("chat_members").select("user_id").eq("chat_id",chatId).is("left_at",null),
+        supabase.from("messages").select("id,body,sender_id,created_at,message_type,sticker_key").eq("chat_id",chatId).is("deleted_at",null).order("created_at",{ascending:true}).limit(200)
+      ]);
+      if(!alive)return;
+      if(memberError||messageError){setToast(memberError?.message||messageError?.message||"Could not load this conversation.");setLoading(false);return;}
+      setOtherUserId((members||[]).find(x=>x.user_id!==userId)?.user_id||null);
+      setMessages((rows||[]).map((m:any)=>({id:m.id,text:m.body||m.sticker_key||"Attachment",mine:m.sender_id===userId,time:new Date(m.created_at).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}),image:m.message_type==="image_signal"})));
+      setLoading(false);
+    };
+    void load();
+    const channel=supabase.channel("lovelink-chat-"+chatId).on("postgres_changes",{event:"INSERT",schema:"public",table:"messages",filter:"chat_id=eq."+chatId},payload=>{
+      const m=payload.new as any;
+      setMessages(current=>current.some(x=>x.id===m.id)?current:[...current,{id:m.id,text:m.body||m.sticker_key||"Attachment",mine:m.sender_id===userId,time:new Date(m.created_at).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}),image:m.message_type==="image_signal"}]);
+    }).subscribe();
+    return ()=>{alive=false;void supabase.removeChannel(channel);};
+  },[chatId,userId]);
+
   useEffect(()=>{ if(listRef.current) listRef.current.scrollTop=listRef.current.scrollHeight; },[messages,typing]);
   useEffect(() => {
     if (translationLanguage === "off") {
@@ -57,10 +78,16 @@ export default function ChatPage({ onSafety }: { onSafety: () => void }) {
 
   useEffect(()=>{ if(!toast)return; const t=window.setTimeout(()=>setToast(""),2400); return ()=>window.clearTimeout(t); },[toast]);
 
-  const send=(text=draft)=>{const value=text.trim();if(!value||blocked)return;setMessages(v=>[...v,{id:Date.now(),text:value,mine:true,time:"now",reply:replyTo?.text}]);setDraft("");setReplyTo(null);setShowStickers(false);setTyping(true);window.setTimeout(()=>setTyping(false),1700);};
-  const react=(id:number,value:string)=>{setMessages(v=>v.map(m=>m.id===id?{...m,reaction:m.reaction===value?undefined:value}:m));setShowReactions(null);};
-  const next=()=>{setMessages([]);setReplyTo(null);setBlocked(false);setElapsed(0);setToast("Next conversation preview ready. Live matching is not connected.");};
-  const addImage=(file?:File)=>{if(!file)return;if(!file.type.startsWith("image/")){setToast("Choose an image file.");return;}if(file.size>8*1024*1024){setToast("Choose an image smaller than 8 MB.");return;}setMessages(v=>[...v,{id:Date.now(),text:file.name,mine:true,time:"now",image:true}]);setShowAttach(false);};
+  const send=async(text=draft)=>{
+    const value=text.trim();if(!value||blocked)return;
+    if(!supabase||!chatId){setToast("No active conversation is open. Start a live match first.");return;}
+    const {error}=await supabase.from("messages").insert({chat_id:chatId,sender_id:userId,body:value,message_type:"text"});
+    if(error){setToast(error.message);return;}
+    setDraft("");setReplyTo(null);setShowStickers(false);
+  };
+  const react=(id:string,value:string)=>{setMessages(v=>v.map(m=>m.id===id?{...m,reaction:m.reaction===value?undefined:value}:m));setShowReactions(null);};
+  const next=()=>{setReplyTo(null);setBlocked(false);setElapsed(0);setToast("Leave this conversation and start a new match from Matching.");};
+  const addImage=(file?:File)=>{if(!file)return;if(!file.type.startsWith("image/")){setToast("Choose an image file.");return;}if(file.size>8*1024*1024){setToast("Choose an image smaller than 8 MB.");return;}setMessages(v=>[...v,{id:"local-"+Date.now(),text:file.name,mine:true,time:"now",image:true}]);setShowAttach(false);};
   const elapsedLabel=elapsed<60?elapsed+" min":"60 min";
   const reactions=[{icon:Heart,label:"heart"},{icon:ThumbsUp,label:"like"},{icon:Smile,label:"smile"},{icon:Star,label:"star"}];
 
@@ -75,9 +102,9 @@ export default function ChatPage({ onSafety }: { onSafety: () => void }) {
     <div className="chat-toolbar"><button onClick={()=>setShowTheme(v=>!v)}><Sparkles size={15}/> Theme</button><button className={translationLanguage!=="off"?"chat-translation-active":""} onClick={()=>setShowTranslationSettings(v=>!v)}><Languages size={15}/> {translationLanguage==="off"?"Translate: Off":"Translate: "+(TRANSLATION_LANGUAGES.find(x=>x.code===translationLanguage)?.name||translationLanguage)}</button><button onClick={()=>setMuted(v=>!v)}><Volume2 size={15}/>{muted?"Unmute":"Sound"}</button><button onClick={()=>setShowMore(v=>!v)}><ShieldAlert size={15}/> Safety</button></div>
     {showTranslationSettings&&<div className="chat-translation-panel"><div><b>Incoming message translation</b><small>Original message stays visible. Your own messages are never translated.</small></div><select value={translationLanguage} onChange={e=>{setTranslationLanguage(e.target.value);localStorage.setItem("lovelink-translation-language",e.target.value);}}><option value="off">Off — show original only</option>{TRANSLATION_LANGUAGES.map(language=><option key={language.code} value={language.code}>{language.name}</option>)}</select><small>{translationLanguage==="off"?"Translation is off by default.":"Incoming messages are translated below the original text. Your outgoing messages stay unchanged."}</small></div>}
     {showTheme&&<div className="chat-theme-picker"><b>Conversation theme</b>{["violet","rose","ocean","forest"].map(t=><button key={t} className={"theme-dot "+t+(chatTheme===t?" chosen":"")} onClick={()=>{setChatTheme(t);setShowTheme(false);}} aria-label={t+" theme"}/>)}</div>}
-    {showMore&&<div className="chat-more-menu"><button onClick={()=>{setReportOpen(true);setShowMore(false);}}><Flag size={16}/> Report user</button><button onClick={()=>{setBlocked(true);setShowMore(false);try{const current=JSON.parse(localStorage.getItem("lovelink-blocked-users")||"[]");if(!current.some((x:{nickname:string})=>x.nickname==="Stranger (chat preview)")){current.unshift({id:"chat-"+Date.now(),nickname:"Stranger (chat preview)",date:new Date().toLocaleDateString()});localStorage.setItem("lovelink-blocked-users",JSON.stringify(current));}}catch{}setToast("Blocked in this preview and added to this device’s local block list.");}}><Ban size={16}/> Block user</button><button onClick={()=>{setShowMore(false);onSafety();}}><CircleHelp size={16}/> Safety center</button></div>}
+    {showMore&&<div className="chat-more-menu"><button onClick={()=>{setReportOpen(true);setShowMore(false);}}><Flag size={16}/> Report user</button><button onClick={async()=>{if(!supabase||!otherUserId){setToast("No other participant found in this chat.");return;}const {error}=await supabase.from("blocks").insert({blocker_id:userId,blocked_id:otherUserId});if(error&&error.code!=="23505"){setToast(error.message);return;}setBlocked(true);setShowMore(false);setToast("This user is blocked for your account.");}}><Ban size={16}/> Block user</button><button onClick={()=>{setShowMore(false);onSafety();}}><CircleHelp size={16}/> Safety center</button></div>}
     <div className="chat-message-scroll" ref={listRef}>
-      <div className="chat-session-note"><span/> You are connected with a stranger. Be respectful and protect your personal information.</div>
+      <div className="chat-session-note"><span/> {loading?"Loading secure conversation…":chatId?"Live conversation. Be respectful and protect your personal information.":"No active conversation. Start matching to connect."}</div>
       {messages.map(m=><div key={m.id} className={m.mine?"chat-message-row mine":"chat-message-row"}>
         {!m.mine&&<span className="chat-mini-avatar">?</span>}
         <div className="chat-message-content">
@@ -102,7 +129,7 @@ export default function ChatPage({ onSafety }: { onSafety: () => void }) {
       <div className="chat-composer-footer"><span>Be kind. Never share passwords or private details.</span><button onClick={next}>Next stranger <ArrowLeft size={13}/></button></div>
     </div>
     {callMode&&<CallPanel mode={callMode} onClose={()=>setCallMode(null)}/>}
-    {reportOpen&&<div className="chat-modal-backdrop"><div className="chat-report-modal"><button className="chat-modal-close" onClick={()=>setReportOpen(false)}><X size={18}/></button><span className="report-icon"><Flag size={21}/></span><h2>Report this user</h2><p>Choose the reason that best describes your concern. Reports will be submitted once moderation services are connected.</p><select value={reportReason} onChange={e=>setReportReason(e.target.value)}>{["Harassment or bullying","Sexual content","Hate or threats","Spam or scam","Underage concern","Other safety concern"].map(x=><option key={x}>{x}</option>)}</select><button className="primary-button full-button" onClick={()=>{setReportOpen(false);setToast("Report preview recorded locally. Moderation service is not connected.");}}><Flag size={16}/> Continue report preview</button></div></div>}
+    {reportOpen&&<div className="chat-modal-backdrop"><div className="chat-report-modal"><button className="chat-modal-close" onClick={()=>setReportOpen(false)}><X size={18}/></button><span className="report-icon"><Flag size={21}/></span><h2>Report this user</h2><p>Choose the reason that best describes your concern. Reports will be submitted once moderation services are connected.</p><select value={reportReason} onChange={e=>setReportReason(e.target.value)}>{["Harassment or bullying","Sexual content","Hate or threats","Spam or scam","Underage concern","Other safety concern"].map(x=><option key={x}>{x}</option>)}</select><button className="primary-button full-button" onClick={async()=>{if(!supabase||!otherUserId){setToast("No other participant found in this chat.");return;}const reasonMap:Record<string,string>={"Harassment or bullying":"harassment","Sexual content":"sexual_message","Hate or threats":"harassment","Spam or scam":"spam","Underage concern":"fake_profile","Other safety concern":"other"};const {error}=await supabase.from("reports").insert({reporter_id:userId,reported_id:otherUserId,chat_id:chatId,reason:reasonMap[reportReason]||"other"});if(error){setToast(error.message);return;}setReportOpen(false);setToast("Report submitted to the moderation queue.");}}><Flag size={16}/> Continue report preview</button></div></div>}
     {toast&&<div className="chat-toast"><Check size={15}/>{toast}</div>}
   </div>;
 }
