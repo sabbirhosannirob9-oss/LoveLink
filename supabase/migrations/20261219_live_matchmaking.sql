@@ -96,8 +96,8 @@ begin
         and (b.permanent or b.ends_at is null or b.ends_at > now())
     )
   order by q.queued_at
-  for update of q skip locked
-  limit 1;
+  limit 1
+  for update of q skip locked;
 
   if v_candidate_id is null then return null; end if;
 
