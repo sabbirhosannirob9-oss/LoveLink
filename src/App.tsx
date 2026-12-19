@@ -38,6 +38,7 @@ function App() {
   const [authEmail, setAuthEmail] = useState("");
   const [authPassword, setAuthPassword] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
+  const [setupBusy, setSetupBusy] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark">(() => {
     const saved = localStorage.getItem("lovelink-theme");
     return saved === "light" ? "light" : "dark";
@@ -69,6 +70,21 @@ function App() {
   }, [toast]);
 
   const go = (next: Page) => { setPage(next); setMobileMenu(false); window.scrollTo({ top: 0, behavior: "smooth" }); };
+  const saveSetup = async () => {
+    if (!user || !supabase) { setToast("Sign in before saving your profile."); go("auth"); return; }
+    if (nickname.trim().length < 3 || nickname.trim().length > 20 || !adult) return;
+    setSetupBusy(true);
+    const { error: nameError } = await supabase.rpc("set_nickname", { p_nickname: nickname.trim() });
+    if (nameError) { setSetupBusy(false); setToast(nameError.message); return; }
+    const { error: profileError } = await supabase.from("profiles").update({ bio: bio.trim() }).eq("id", user.id);
+    if (profileError) { setSetupBusy(false); setToast(profileError.message); return; }
+    const { error: preferenceError } = await supabase.from("user_preferences").upsert({ user_id: user.id, talk_preference: preference.toLowerCase(), safe_mode: safeMode, theme }, { onConflict: "user_id" });
+    setSetupBusy(false);
+    if (preferenceError) { setToast(preferenceError.message); return; }
+    setToast("Profile saved securely.");
+    go("profile");
+  };
+
   const sendMessage = () => {
     if (!message.trim()) return;
     setMessages(current => [...current, message.trim()]);
@@ -132,8 +148,9 @@ function App() {
           <div className="field-label">Who would you like to talk to?<div className="choice-row">{["Anyone","Male","Female"].map(x=><button key={x} className={preference===x?"choice active":"choice"} onClick={()=>setPreference(x)}>{x}</button>)}</div></div>
           <div className="setting-row"><div><b>Safe Mode</b><small>Prefer verified members when available</small></div><button className={safeMode?"toggle on":"toggle"} role="switch" aria-checked={safeMode} onClick={()=>setSafeMode(!safeMode)}><span/></button></div>
           <label className="check-row"><input type="checkbox" checked={adult} onChange={e=>setAdult(e.target.checked)}/><span>I confirm that I am 18 years of age or older.</span></label>
-          <button className="primary-button full-button" disabled={nickname.trim().length<3 || !adult} onClick={()=>{setToast("Profile details saved in this browser preview");go("chat");}}>Continue to chat preview <ArrowRight size={18}/></button>
-          <p className="form-note">This preview stores no account or verification data. Real account security and age assurance will be added before launch.</p>
+          <button className="primary-button full-button" disabled={nickname.trim().length<3 || !adult || setupBusy} onClick={saveSetup}>{setupBusy ? "Saving profile..." : user ? "Save profile" : "Sign in to save profile"} <ArrowRight size={18}/></button>
+          {!user && <p className="form-note">Create an account or sign in first. Your setup will then be saved to your LoveLink account.</p>}
+          <p className="form-note">The 18+ checkbox records your declaration only; it is not a verified age check. Age assurance is a separate launch requirement.</p>
         </section>
       </div>}
 
@@ -144,7 +161,7 @@ function App() {
 
       {page === "friends" && <div className="narrow-page"><div className="page-heading"><div className="eyebrow">YOUR PEOPLE</div><h1>Friends</h1><p>Connections you choose to keep, all in one place.</p></div><section className="panel empty-state"><span className="empty-icon"><Users size={28}/></span><h3>Your friend list is waiting</h3><p>Once friend requests and accounts are connected, accepted friends will appear here.</p><button className="primary-button" onClick={()=>go("setup")}>Meet someone new <ArrowRight size={17}/></button></section></div>}
 
-      {page === "profile" && <div className="narrow-page"><div className="page-heading"><div className="eyebrow">YOUR SPACE</div><h1>My profile</h1><p>Your profile controls and personal details.</p></div><section className="panel profile-panel"><div className="profile-avatar"><UserRound size={36}/></div><h2>{nickname || user?.user_metadata?.nickname || "Your nickname"}</h2><p>{bio || "Your short introduction will appear here."}</p><div className="profile-stats"><div><b>—</b><small>Friends</small></div><div><b>—</b><small>Coins</small></div><div><b>—</b><small>Badges</small></div></div><button className="secondary-button" onClick={()=>go("setup")}>Edit profile</button>{user && <button className="list-row" onClick={async()=>{await signOut();setToast("Signed out");go("home");}}><LogOut size={18}/> Sign out <ChevronRight size={17}/></button>}{!user && <button className="secondary-button" onClick={()=>go("auth")}>Sign in to your account</button>}<button className="list-row" onClick={()=>go("safety")}><ShieldCheck size={18}/> Privacy & safety <ChevronRight size={17}/></button><button className="list-row" onClick={()=>go("rewards")}><Coins size={18}/> Rewards & missions <ChevronRight size={17}/></button></section></div>}
+      {page === "profile" && <div className="narrow-page"><div className="page-heading"><div className="eyebrow">YOUR SPACE</div><h1>My profile</h1><p>Your profile controls and personal details. Account-backed profile data is shown here after sign-in.</p></div><section className="panel profile-panel"><div className="profile-avatar"><UserRound size={36}/></div><h2>{nickname || user?.user_metadata?.nickname || "Your nickname"}</h2><p>{bio || "Your short introduction will appear here."}</p><div className="profile-stats"><div><b>—</b><small>Friends</small></div><div><b>—</b><small>Coins</small></div><div><b>—</b><small>Badges</small></div></div><button className="secondary-button" onClick={()=>go("setup")}>Edit profile</button>{user && <button className="list-row" onClick={async()=>{await signOut();setToast("Signed out");go("home");}}><LogOut size={18}/> Sign out <ChevronRight size={17}/></button>}{!user && <button className="secondary-button" onClick={()=>go("auth")}>Sign in to your account</button>}<button className="list-row" onClick={()=>go("safety")}><ShieldCheck size={18}/> Privacy & safety <ChevronRight size={17}/></button><button className="list-row" onClick={()=>go("rewards")}><Coins size={18}/> Rewards & missions <ChevronRight size={17}/></button></section></div>}
 
       {page === "safety" && <div className="narrow-page"><div className="page-heading"><div className="eyebrow">YOU'RE IN CONTROL</div><h1>Safety & privacy</h1><p>Clear controls and honest information about how your data is handled.</p></div><section className="panel safety-list"><div className="safety-item"><ShieldCheck/><div><b>Report and block</b><p>Tools to stop unwanted contact and submit a report.</p></div></div><div className="safety-item"><LockKeyhole/><div><b>Private by design</b><p>Stranger chat retention and friend chat storage will be handled separately.</p></div></div><div className="safety-item"><Camera/><div><b>Camera permissions</b><p>Camera and microphone are requested only when a feature needs them.</p></div></div><div className="safety-item"><CircleHelp/><div><b>Get help</b><p>Support and account appeal flows will be added before public launch.</p></div></div></section></div>}
 
