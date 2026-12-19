@@ -1,4 +1,7 @@
 import { useEffect, useState } from "react";
+import type { User } from "@supabase/supabase-js";
+import { getSession, signIn, signOut, signUp } from "./lib/auth";
+import { isSupabaseConfigured, supabase } from "./lib/supabase";
 import {
   Heart, MessageCircle, ShieldCheck, LockKeyhole, Users, Video, Mic,
   Image as ImageIcon, Gift, Coins, Languages, SlidersHorizontal, Sun, Moon,
@@ -7,7 +10,7 @@ import {
   Check, CircleHelp, Zap, Star, Smile, Bell, LogOut
 } from "lucide-react";
 
-type Page = "home" | "setup" | "chat" | "friends" | "profile" | "safety" | "rewards";
+type Page = "home" | "setup" | "chat" | "friends" | "profile" | "safety" | "rewards" | "auth";
 const features = [
   { icon: MessageCircle, title: "Stranger Chat", desc: "Meet someone new, one conversation at a time." },
   { icon: Mic, title: "Voice Messages", desc: "Share a thought when typing is not enough." },
@@ -30,9 +33,14 @@ const navItems: { id: Page; label: string; icon: typeof Heart }[] = [
 
 function App() {
   const [page, setPage] = useState<Page>("home");
+  const [user, setUser] = useState<User | null>(null);
+  const [authMode, setAuthMode] = useState<"signin" | "signup">("signin");
+  const [authEmail, setAuthEmail] = useState("");
+  const [authPassword, setAuthPassword] = useState("");
+  const [authBusy, setAuthBusy] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark">(() => {
     const saved = localStorage.getItem("lovelink-theme");
-    return saved === "dark" ? "dark" : "light";
+    return saved === "light" ? "light" : "dark";
   });
   const [mobileMenu, setMobileMenu] = useState(false);
   const [nickname, setNickname] = useState("");
@@ -73,7 +81,7 @@ function App() {
       </nav>
       <div className="top-actions">
         <button className="icon-button" aria-label="Toggle color theme" onClick={() => setTheme(theme === "light" ? "dark" : "light")}>{theme === "light" ? <Moon size={19}/> : <Sun size={19}/>}</button>
-        <button className="avatar-button" onClick={() => go("profile")} aria-label="Open profile"><UserRound size={18}/></button>
+        <button className="secondary-button auth-top-button" onClick={() => go(user ? "profile" : "auth")}>{user ? "My profile" : "Sign in"}</button>
         <button className="icon-button mobile-menu-button" aria-label="Open menu" onClick={() => setMobileMenu(!mobileMenu)}>{mobileMenu ? <X/> : <Menu/>}</button>
       </div>
     </header>
@@ -81,6 +89,8 @@ function App() {
     {mobileMenu && <div className="mobile-menu">{navItems.map(item => <button key={item.id} onClick={() => go(item.id)}><item.icon size={18}/>{item.label}</button>)}<button onClick={() => go("safety")}><ShieldCheck size={18}/>Safety center</button></div>}
 
     <main>
+      {page === "auth" && <div className="narrow-page"><button className="back-link" onClick={() => go("home")}>← Back to discover</button><div className="page-heading"><div className="eyebrow">YOUR LOVE LINK ACCOUNT</div><h1>{authMode === "signin" ? "Welcome back" : "Create your account"}</h1><p>Secure sign-in is powered by Supabase authentication.</p></div><section className="panel setup-panel auth-panel"><div className="choice-row"><button className={authMode === "signin" ? "choice active" : "choice"} onClick={() => setAuthMode("signin")}>Sign in</button><button className={authMode === "signup" ? "choice active" : "choice"} onClick={() => setAuthMode("signup")}>Create account</button></div>{authMode === "signup" && <label className="field-label">Nickname<input value={nickname} maxLength={20} onChange={e=>setNickname(e.target.value)} placeholder="3–20 characters"/></label>}<label className="field-label">Email address<input type="email" autoComplete="email" value={authEmail} onChange={e=>setAuthEmail(e.target.value)} placeholder="you@example.com"/></label><label className="field-label">Password<input type="password" autoComplete={authMode === "signin" ? "current-password" : "new-password"} value={authPassword} onChange={e=>setAuthPassword(e.target.value)} placeholder="At least 8 characters"/></label><button className="primary-button full-button" disabled={!isSupabaseConfigured || authBusy || !authEmail.includes("@") || authPassword.length < 8 || (authMode === "signup" && nickname.trim().length < 3)} onClick={async()=>{setAuthBusy(true);const result=authMode==="signin"?await signIn(authEmail,authPassword):await signUp(authEmail,authPassword,nickname);setAuthBusy(false);if(result.error){setToast(result.error.message);return;}setToast(authMode==="signup"?"Account created. Check your email if confirmation is enabled.":"Signed in successfully.");if(result.user)go("profile");}}>{authBusy ? "Please wait..." : authMode === "signin" ? "Sign in securely" : "Create account"}</button>{!isSupabaseConfigured && <p className="form-note">Authentication is not connected yet. Add the Supabase project URL and anon key to the Cloudflare Pages environment variables.</p>}<p className="form-note">Only your public nickname and profile preferences are stored in the app profile. Never share your password.</p></section></div>}
+
       {page === "home" && <div className="page-wrap">
         <section className="hero">
           <div className="hero-copy">
@@ -128,7 +138,7 @@ function App() {
 
       {page === "friends" && <div className="narrow-page"><div className="page-heading"><div className="eyebrow">YOUR PEOPLE</div><h1>Friends</h1><p>Connections you choose to keep, all in one place.</p></div><section className="panel empty-state"><span className="empty-icon"><Users size={28}/></span><h3>Your friend list is waiting</h3><p>Once friend requests and accounts are connected, accepted friends will appear here.</p><button className="primary-button" onClick={()=>go("setup")}>Meet someone new <ArrowRight size={17}/></button></section></div>}
 
-      {page === "profile" && <div className="narrow-page"><div className="page-heading"><div className="eyebrow">YOUR SPACE</div><h1>My profile</h1><p>Your profile controls and personal details.</p></div><section className="panel profile-panel"><div className="profile-avatar"><UserRound size={36}/></div><h2>{nickname || "Your nickname"}</h2><p>{bio || "Your short introduction will appear here."}</p><div className="profile-stats"><div><b>—</b><small>Friends</small></div><div><b>—</b><small>Coins</small></div><div><b>—</b><small>Badges</small></div></div><button className="secondary-button" onClick={()=>go("setup")}>Edit profile</button><button className="list-row" onClick={()=>go("safety")}><ShieldCheck size={18}/> Privacy & safety <ChevronRight size={17}/></button><button className="list-row" onClick={()=>go("rewards")}><Coins size={18}/> Rewards & missions <ChevronRight size={17}/></button></section></div>}
+      {page === "profile" && <div className="narrow-page"><div className="page-heading"><div className="eyebrow">YOUR SPACE</div><h1>My profile</h1><p>Your profile controls and personal details.</p></div><section className="panel profile-panel"><div className="profile-avatar"><UserRound size={36}/></div><h2>{nickname || user?.user_metadata?.nickname || "Your nickname"}</h2><p>{bio || "Your short introduction will appear here."}</p><div className="profile-stats"><div><b>—</b><small>Friends</small></div><div><b>—</b><small>Coins</small></div><div><b>—</b><small>Badges</small></div></div><button className="secondary-button" onClick={()=>go("setup")}>Edit profile</button>{user && <button className="list-row" onClick={async()=>{await signOut();setToast("Signed out");go("home");}}><LogOut size={18}/> Sign out <ChevronRight size={17}/></button>}{!user && <button className="secondary-button" onClick={()=>go("auth")}>Sign in to your account</button>}<button className="list-row" onClick={()=>go("safety")}><ShieldCheck size={18}/> Privacy & safety <ChevronRight size={17}/></button><button className="list-row" onClick={()=>go("rewards")}><Coins size={18}/> Rewards & missions <ChevronRight size={17}/></button></section></div>}
 
       {page === "safety" && <div className="narrow-page"><div className="page-heading"><div className="eyebrow">YOU'RE IN CONTROL</div><h1>Safety & privacy</h1><p>Clear controls and honest information about how your data is handled.</p></div><section className="panel safety-list"><div className="safety-item"><ShieldCheck/><div><b>Report and block</b><p>Tools to stop unwanted contact and submit a report.</p></div></div><div className="safety-item"><LockKeyhole/><div><b>Private by design</b><p>Stranger chat retention and friend chat storage will be handled separately.</p></div></div><div className="safety-item"><Camera/><div><b>Camera permissions</b><p>Camera and microphone are requested only when a feature needs them.</p></div></div><div className="safety-item"><CircleHelp/><div><b>Get help</b><p>Support and account appeal flows will be added before public launch.</p></div></div></section></div>}
 
