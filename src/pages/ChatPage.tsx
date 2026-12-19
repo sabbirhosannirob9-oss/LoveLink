@@ -51,6 +51,7 @@ export default function ChatPage({ onSafety, chatId, userId }: { onSafety: () =>
         if(m.message_type==="image_signal"&&m.body){const signed=await client.storage.from("chat-attachments").createSignedUrl(m.body,3600);imageUrl=signed.data?.signedUrl;}
         return {id:m.id,text:m.body||m.sticker_key||"Attachment",mine:m.sender_id===userId,time:new Date(m.created_at).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}),image:m.message_type==="image_signal",imageUrl};
       }));
+      if(mapped.length){const {data:reacts}=await client.from("message_reactions").select("message_id,reaction,user_id").in("message_id",mapped.map(x=>x.id));const own=new Map((reacts||[]).filter((x:any)=>x.user_id===userId).map((x:any)=>[x.message_id,x.reaction]));for(const item of mapped)item.reaction=own.get(item.id) as string|undefined;}
       if(alive)setMessages(mapped);
       setLoading(false);
     };
