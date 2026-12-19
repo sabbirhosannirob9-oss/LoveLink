@@ -20,14 +20,16 @@ export default function MatchingPage({ onOpenSafety }: Props) {
   useEffect(() => {
     try {
       const raw = localStorage.getItem("lovelink-matching-preferences");
-      if (!raw) return;
-      const saved = JSON.parse(raw) as { preference?: string; country?: string; age?: string; language?: string; safeMode?: boolean; selectedTopics?: string[] };
+      const profileRaw = localStorage.getItem("lovelink-profile-preferences");
+      const saved = raw ? JSON.parse(raw) as { preference?: string; country?: string; age?: string; language?: string; safeMode?: boolean; selectedTopics?: string[] } : {};
+      const profile = profileRaw ? JSON.parse(profileRaw) as { country?: string; ageRange?: string; language?: string; interests?: string[] } : {};
       if (saved.preference) setPreference(saved.preference);
-      if (saved.country) setCountry(saved.country);
-      if (saved.age) setAge(saved.age);
-      if (saved.language) setLanguage(saved.language);
+      if (saved.country || profile.country) setCountry(saved.country || profile.country || "Any country");
+      if (saved.age || profile.ageRange) setAge(saved.age || profile.ageRange || "18–24");
+      if (saved.language || profile.language) setLanguage(saved.language || profile.language || "Any language");
       if (typeof saved.safeMode === "boolean") setSafeMode(saved.safeMode);
       if (Array.isArray(saved.selectedTopics)) setSelectedTopics(saved.selectedTopics.slice(0,8));
+      else if (Array.isArray(profile.interests)) setSelectedTopics(profile.interests.slice(0,8));
     } catch { /* Ignore invalid local preferences. */ }
   }, []);
 
