@@ -1,7 +1,6 @@
 -- LoveLink launch patch: run once AFTER supabase/schema.sql in Supabase SQL Editor.
--- This bundles live matchmaking, private chat media/realtime and server-derived mission progress.
+-- Bundles live matchmaking, private chat media/realtime and server-derived mission progress.
 begin;
-
 -- LoveLink live matchmaking migration
 -- Run once in Supabase SQL Editor after the existing schema.sql.
 begin;
@@ -100,8 +99,8 @@ begin
         and (b.permanent or b.ends_at is null or b.ends_at > now())
     )
   order by q.queued_at
-  for update of q skip locked
-  limit 1;
+  limit 1
+  for update of q skip locked;
 
   if v_candidate_id is null then return null; end if;
 
@@ -238,5 +237,4 @@ begin
 end $$;
 revoke all on function public.record_daily_visit() from public;
 grant execute on function public.record_daily_visit() to authenticated;
-
 commit;
