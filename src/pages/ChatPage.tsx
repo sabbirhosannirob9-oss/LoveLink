@@ -14,7 +14,7 @@ export default function ChatPage({ onSafety, chatId, userId }: { onSafety: () =>
   const [loading,setLoading] = useState(true);
   const [draft,setDraft] = useState("");
   const [replyTo,setReplyTo] = useState<ChatMessage|null>(null);
-  const [showReactions,setShowReactions] = useState<number|null>(null);
+  const [showReactions,setShowReactions] = useState<string|null>(null);
   const [showStickers,setShowStickers] = useState(false);
   const [showAttach,setShowAttach] = useState(false);
   const [showMore,setShowMore] = useState(false);
@@ -35,12 +35,13 @@ export default function ChatPage({ onSafety, chatId, userId }: { onSafety: () =>
 
   useEffect(()=>{ const t=window.setInterval(()=>setElapsed(v=>v+1),60000); return ()=>window.clearInterval(t); },[]);
   useEffect(()=>{
-    if(!supabase||!chatId||!userId){setLoading(false);return;}
+    const client=supabase;
+    if(!client||!chatId||!userId){setLoading(false);return;}
     let alive=true;
     const load=async()=>{
       const [{data:members,error:memberError},{data:rows,error:messageError}]=await Promise.all([
-        supabase.from("chat_members").select("user_id").eq("chat_id",chatId).is("left_at",null),
-        supabase.from("messages").select("id,body,sender_id,created_at,message_type,sticker_key").eq("chat_id",chatId).is("deleted_at",null).order("created_at",{ascending:true}).limit(200)
+        client.from("chat_members").select("user_id").eq("chat_id",chatId).is("left_at",null),
+        client.from("messages").select("id,body,sender_id,created_at,message_type,sticker_key").eq("chat_id",chatId).is("deleted_at",null).order("created_at",{ascending:true}).limit(200)
       ]);
       if(!alive)return;
       if(memberError||messageError){setToast(memberError?.message||messageError?.message||"Could not load this conversation.");setLoading(false);return;}
@@ -49,11 +50,11 @@ export default function ChatPage({ onSafety, chatId, userId }: { onSafety: () =>
       setLoading(false);
     };
     void load();
-    const channel=supabase.channel("lovelink-chat-"+chatId).on("postgres_changes",{event:"INSERT",schema:"public",table:"messages",filter:"chat_id=eq."+chatId},payload=>{
+    const channel=client.channel("lovelink-chat-"+chatId).on("postgres_changes",{event:"INSERT",schema:"public",table:"messages",filter:"chat_id=eq."+chatId},payload=>{
       const m=payload.new as any;
       setMessages(current=>current.some(x=>x.id===m.id)?current:[...current,{id:m.id,text:m.body||m.sticker_key||"Attachment",mine:m.sender_id===userId,time:new Date(m.created_at).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}),image:m.message_type==="image_signal"}]);
     }).subscribe();
-    return ()=>{alive=false;void supabase.removeChannel(channel);};
+    return ()=>{alive=false;void client.removeChannel(channel);};
   },[chatId,userId]);
 
   useEffect(()=>{ if(listRef.current) listRef.current.scrollTop=listRef.current.scrollHeight; },[messages,typing]);
