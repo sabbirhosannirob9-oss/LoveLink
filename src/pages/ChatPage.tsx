@@ -65,6 +65,7 @@ export default function ChatPage({ onSafety }: { onSafety: () => void }) {
           <div className={"chat-bubble "+(m.mine?"outgoing":"incoming")}>
             {m.image?<div className="chat-image-placeholder"><ImageIcon size={22}/><b>Private image</b><span>{m.text}</span><small>Blurred preview · tap reveal</small></div>:m.text}
           </div>
+          {!m.mine&&translationLanguage!=="off"&&<div className="chat-translation-result"><Languages size={12}/><span>{m.translatedText||"Translation will appear here when the translation service is connected."}</span></div>}
           <div className="chat-message-meta"><span>{m.time}</span>{m.reaction&&<span className="chat-reaction-pill">{m.reaction}</span>}<button onClick={()=>setReplyTo(m)} aria-label="Reply"><Reply size={12}/></button><button onClick={()=>setShowReactions(showReactions===m.id?null:m.id)} aria-label="React"><Smile size={13}/></button></div>
           {showReactions===m.id&&<div className="chat-reaction-picker">{reactions.map(({icon:Icon,label})=><button key={label} onClick={()=>react(m.id,label)} aria-label={label}><Icon size={17}/></button>)}</div>}
         </div>
